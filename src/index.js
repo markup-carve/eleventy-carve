@@ -59,7 +59,10 @@ function location(source, diagnostic) {
 
 function reportDiagnostics(source, result, options, root, seen = new Set()) {
   for (const diagnostic of result.diagnostics) {
-    const key = JSON.stringify([diagnostic.channel, diagnostic.code, diagnostic.path, diagnostic.file, diagnostic.range])
+    // The render pass repeats parse findings, sometimes over a wider range, so the range is no part of the key.
+    const key = JSON.stringify(diagnostic.path === undefined
+      ? [diagnostic.channel, diagnostic.code, diagnostic.file, diagnostic.range]
+      : [diagnostic.channel, diagnostic.code, diagnostic.path, diagnostic.file, diagnostic.message])
     if (seen.has(key)) continue
     seen.add(key)
     const file = diagnostic.file && root ? path.resolve(root, diagnostic.file) : diagnostic.file
