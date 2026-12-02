@@ -188,7 +188,17 @@ export function createCarveRenderer(options = {}, sourcePath) {
  */
 export function extractFrontmatter(source) {
   const doc = parse(source)
-  return parseFrontmatter(doc.children.find((node) => node.type === 'frontmatter'))
+  return parseFrontmatter(documentFrontmatter(doc.children))
+}
+
+/**
+ * The page frontmatter: a block that opens on line 1, its attribute lines
+ * included (C2-B-161, C2-B-233). A later typed block such as `---yaml` is
+ * document metadata, not page data (C2-B-232).
+ */
+function documentFrontmatter(children) {
+  const first = children[0]
+  return first?.type === 'frontmatter' && (first.pos === undefined || first.pos.startLine === 1) ? first : undefined
 }
 
 /**
@@ -207,7 +217,7 @@ function templateSource(inputContent, inputPath) {
     return inputContent
   }
   if (inputContent === raw) return raw
-  const endLine = parse(raw).children.find((node) => node.type === 'frontmatter')?.pos?.endLine
+  const endLine = documentFrontmatter(parse(raw).children)?.pos?.endLine
   return endLine !== undefined && inputContent === afterLine(raw, endLine) ? raw : inputContent
 }
 
