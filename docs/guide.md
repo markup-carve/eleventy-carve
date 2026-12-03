@@ -1,6 +1,6 @@
 # eleventy-carve 0.2 guide
 
-The plugin registers `.crv` files as Eleventy templates. It renders them with the public Carve 0.2 library entry and places YAML, TOML, or JSON frontmatter in Eleventy's data cascade. This branch pins a commit of the unreleased JavaScript engine and requires Node.js 20 or newer.
+The plugin registers `.crv` files as Eleventy templates. It renders them with the public Carve 0.2 library entry and places YAML, TOML, or JSON frontmatter in Eleventy's data cascade. It requires Node.js 20 or newer.
 
 ## Setup
 
