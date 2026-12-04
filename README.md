@@ -1,6 +1,6 @@
 # eleventy-carve
 
-Eleventy plugin for Carve 0.2 `.crv` templates. It uses the Carve JavaScript engine. Carve frontmatter joins the Eleventy data cascade, file includes become watch targets, and fenced code can be highlighted with Shiki.
+eleventy-carve adds Carve `.crv` templates to Eleventy sites using the Carve JavaScript engine. It adds Carve frontmatter to Eleventy's data cascade, watches included files, and can highlight fenced code with Shiki; see the [Carve documentation](https://markup-carve.github.io/carve/) for the language.
 
 ## Install
 
@@ -8,9 +8,9 @@ Eleventy plugin for Carve 0.2 `.crv` templates. It uses the Carve JavaScript eng
 npm install @markup-carve/eleventy-carve@^0.2
 ```
 
-Node.js 20 or newer is required.
+Requires Node.js 20 or newer and Eleventy 3 or newer.
 
-## Use
+## Usage
 
 ```js
 import carvePlugin from '@markup-carve/eleventy-carve'
@@ -20,7 +20,11 @@ export default function (config) {
 }
 ```
 
-See the [guide](docs/guide.md) for options, includes, lint, extensions, highlighting, and wiki links. The [Carve 0.2 specification](https://github.com/markup-carve/carve/tree/main/spec/0.2) describes the language.
+## Documentation
+
+- [Carve documentation](https://markup-carve.github.io/carve/)
+- [Carve 0.2 specification](https://github.com/markup-carve/carve/tree/main/spec/0.2)
+- [Plugin guide](docs/guide.md) for options, includes, lint, extensions, highlighting, and wiki links
 
 ## License
 
