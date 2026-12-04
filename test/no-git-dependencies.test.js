@@ -212,7 +212,8 @@ describe('the publish-time git-dependency guard', () => {
     const workflow = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
     expect(workflow).toContain('node scripts/no-git-dependencies.mjs')
     expect(workflow).toMatch(/needs: \[manifest, npm-credential, tag\]/)
-    expect(workflow).toMatch(/needs: \[manifest, npm-credential\]\n\s+environment: release/)
+    expect(workflow).toMatch(/needs: \[manifest, npm-credential, verify\]\n\s+environment: release/)
+    expect(workflow).toMatch(/verify:[\s\S]*?- run: npm ci\n\s+- run: npm install --prefix example\n\s+- run: npm test/)
   })
 
   it('is not called by the pull request workflow', () => {
