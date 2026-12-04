@@ -1,6 +1,6 @@
 # eleventy-carve
 
-Eleventy plugin for Carve 0.2 `.crv` templates. It uses the unreleased Carve JavaScript engine through a commit pin on this repository's `main` branch. Carve frontmatter joins the Eleventy data cascade, file includes become watch targets, and fenced code can be highlighted with Shiki.
+Eleventy plugin for Carve 0.2 `.crv` templates. It uses the Carve JavaScript engine. Carve frontmatter joins the Eleventy data cascade, file includes become watch targets, and fenced code can be highlighted with Shiki.
 
 ## Install
 

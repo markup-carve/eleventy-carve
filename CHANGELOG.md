@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## [0.2.0] - 2026-11-27
+## [0.2.0] - 2026-12-04
 
 Renders `.crv` templates with the Carve 0.2 engine. Sites on Carve 0.1 can turn on upgrade hints to find what to rewrite.
 
