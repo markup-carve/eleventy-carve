@@ -1,11 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Fixes
-
-- Shiki highlighting no longer fails on the first Carve code block when grammar compilation exceeds its default per-line time limit.
-
 ## [0.2.0] - 2026-12-04
 
 Renders `.crv` templates with the Carve 0.2 engine. Sites on Carve 0.1 can turn on upgrade hints to find what to rewrite.
@@ -19,6 +13,7 @@ Renders `.crv` templates with the Carve 0.2 engine. Sites on Carve 0.1 can turn 
 
 ### Fixes
 
+- Shiki highlighting no longer fails on the first Carve code block when grammar compilation exceeds its default per-line time limit (#73).
 - Page frontmatter is read only from line 1; a later `---yaml` block stays page content (#68).
 - A duplicate-id warning is reported once (#68).
 
