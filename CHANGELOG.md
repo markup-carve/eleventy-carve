@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## Unreleased
 
 ## [0.2.0] - 2026-11-27
 
@@ -8,16 +8,21 @@ Renders `.crv` templates with the Carve 0.2 engine. Sites on Carve 0.1 can turn 
 
 ### Breaking
 
-- Rendering, includes, diagnostics, lint, frontmatter and Shiki highlighting run on the Carve 0.2 JavaScript engine; templates are read as Carve 0.2 (#49).
+- Rendering, includes, diagnostics, lint, frontmatter and Shiki highlighting run on the Carve 0.2 JavaScript engine; templates are read as Carve 0.2 (#49, #51).
 - Options follow Carve 0.2: `rawHtml` and `urlPolicy` are the safety controls, extensions are 0.2 definitions passed through `extensions`, and the 0.1 `CarveExtension` objects are refused (#49).
 - `wikilinks` links `:wiki[Page]` targets through the engine's standard `wikilinks` extension; the 0.1 `[[Page]]` spelling is not 0.2 syntax (U-408). Warning messages name the `:wiki[...]` target (#50).
 - The optional `@markup-carve/carve-grammars` peer for fence highlighting requires 0.2.
 
+### Fixes
+
+- Page frontmatter is read only from line 1; a later `---yaml` block stays page content (#68).
+- A duplicate-id warning is reported once (#68).
+
 ### Improvements
 
 - `upgradeHints: true` reports each distinct row of the engine's 0.1 to 0.2 upgrade report as a warning with the row id and line (#62).
-
-**Full Changelog**: https://github.com/markup-carve/eleventy-carve/compare/0.1.5...0.2.0
+- Shiki shows Carve code line options: line numbers, a start number and highlighted lines (#67).
+- Pages render the late Carve 0.2 syntax: leaf extension lines (`::youtube[ID]`), glued div names (`:::note`) and snippets (#68).
 
 ## [0.1.5] - 2026-11-12
 
