@@ -25,7 +25,3 @@ export default function (config) {
 - [Carve documentation](https://markup-carve.github.io/carve/)
 - [Carve 0.2 specification](https://github.com/markup-carve/carve/tree/main/spec/0.2)
 - [Plugin guide](docs/guide.md) for options, includes, lint, extensions, highlighting, and wiki links
-
-## License
-
-[MIT](LICENSE)
