@@ -153,21 +153,21 @@ export function createCarveRenderer(options = {}, sourcePath) {
       : undefined)
     let parsed = parseWithDiagnostics(source, { extensions, includes, headingIds: carveOptions.headingIds })
     if (extraExtensions?.forDocument) {
-      const registrations = extraExtensions.forDocument(parsed.document)
+      const registrations = extraExtensions.forDocument(parsed.tree)
       if (registrations.extensions.length) {
         extensions.push(...registrations.extensions)
         renderers = { ...renderers, ...registrations.renderers }
         parsed = parseWithDiagnostics(source, { extensions, includes, headingIds: carveOptions.headingIds })
       }
     }
-    for (const dependency of includeDependencies(parsed.document)) options.onDependency?.({ id: dependency.file && root ? path.resolve(root, dependency.file) : dependency.file ?? dependency.path, resolved: dependency.read, ...dependency })
+    for (const dependency of includeDependencies(parsed.tree)) options.onDependency?.({ id: dependency.file && root ? path.resolve(root, dependency.file) : dependency.file ?? dependency.path, resolved: dependency.read, ...dependency })
     const seen = new Set()
     reportDiagnostics(source, parsed, options, root, seen)
     reportLint(source, options, extensions, includes, root, sourcePath)
     if (options.upgradeHints) reportUpgrade(source, options, sourcePath)
     const highlightedCode = extraExtensions?.codeBlockRenderer
     const originalCode = carveOptions.codeBlockRenderer
-    const rendered = renderWithDiagnostics(parsed.document, {
+    const rendered = renderWithDiagnostics(parsed.tree, {
       ...carveOptions, extensions, renderers,
       codeBlockRenderer: highlightedCode && originalCode
         ? (node, defaultHtml) => highlightedCode(node, defaultHtml) ?? originalCode(node, defaultHtml)

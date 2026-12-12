@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { tabsExtensions, tabsRenderer } from '@markup-carve/carve'
+import { tabs } from '@markup-carve/carve/extensions'
 import { createCarveRenderer, extractFrontmatter } from '../src/index.js'
 
 describe('createCarveRenderer', () => {
@@ -47,7 +47,8 @@ describe('createCarveRenderer', () => {
   it('applies extensions and heading-id options to a file-backed render', () => {
     const root = mkdtempSync(join(tmpdir(), 'eleventy-carve-options-'))
     try {
-      const render = createCarveRenderer({ extensions: tabsExtensions, carveOptions: { lowercaseHeadingIds: true, renderers: { 'carve.tabs': tabsRenderer } } }, join(root, 'page.crv'))
+      const bundle = tabs()
+      const render = createCarveRenderer({ extensions: bundle.extensions, carveOptions: { lowercaseHeadingIds: true, renderers: bundle.renderers } }, join(root, 'page.crv'))
       const html = render('= Hello World\n\n:::: tabs\n::: tab "Install"\nRun.\n:::\n::::\n')
       expect(html).toContain('id="hello-world"')
       expect(html).toContain('class="tabs"')

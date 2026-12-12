@@ -1,6 +1,6 @@
 {
   "name": "@markup-carve/eleventy-carve",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Eleventy (11ty) plugin that adds the Carve markup language as a first-class template format (.crv), rendered to HTML via carve-js.",
   "type": "module",
   "license": "MIT",
@@ -45,7 +45,7 @@
   },
   "dependencies": {
     "@iarna/toml": "^2.2.5",
-    "@markup-carve/carve": "^0.2.0",
+    "@markup-carve/carve": "0.2.1",
     "js-yaml": "^4.1.0"
   },
   "devDependencies": {
