@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.1 - 2026-12-12
+
+Eleventy templates now use the Carve 0.2.1 engine.
+
+### Fixes
+
+- Use Carve 0.2.1 for rendering, parsing, includes and diagnostics. The engine treats `<=>` as text and recognizes six new long-arrow punctuation forms.
+
+### Improvements
+
+- Follow the settled Carve 0.2.1 public API for extension bundles and typed results.
+
+**Full Changelog**: https://github.com/markup-carve/eleventy-carve/compare/0.2.0...0.2.1
+
 ## [0.2.0] - 2026-12-04
 
 Renders `.crv` templates with the Carve 0.2 engine. Sites on Carve 0.1 can turn on upgrade hints to find what to rewrite.
