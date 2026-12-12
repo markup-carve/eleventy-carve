@@ -10,8 +10,8 @@ describe('Carve 0.2.1 rendering', () => {
   })
 
   it('keeps the short comparison spelling as text and renders the long arrow', () => {
-    const html = createCarveRenderer()('A <=> B\n\nA <===> B\n')
+    const html = createCarveRenderer()('A <=> B\n\n---> <--- <---> ===> <=== <===>\n')
     expect(html).toContain('A &lt;=&gt; B')
-    expect(html).toContain('A ⟺ B')
+    expect(html).toContain('⟶ ⟵ ⟷ ⟹ ⟸ ⟺')
   })
 })
