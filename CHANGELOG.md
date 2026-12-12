@@ -6,7 +6,7 @@ Eleventy templates now use the Carve 0.2.1 engine.
 
 ### Fixes
 
-- Use Carve 0.2.1 for rendering, parsing, includes and diagnostics. The engine treats `<=>` as text and recognizes six new long-arrow punctuation forms.
+- Use Carve 0.2.1 for rendering, parsing, includes and diagnostics. The engine treats `<=>` as text and recognizes six new long-arrow punctuation forms (#78, #79).
 
 ### Improvements
 
