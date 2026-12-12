@@ -23,6 +23,20 @@ describe('Shiki highlighting', () => {
     expect(html).toContain('data-carve-strike')
   })
 
+  it('uses the published grammar for exact arrows and nearby plain operators', async () => {
+    const highlighter = await createCarveHighlighter()
+    const arrows = '--> <-- <--> ==> <== <==> ---> <--- <---> ===> <=== <===>'
+    const html = await highlighter.highlight({ lang: 'carve', code: `${arrows}\n<=> <-> !== a >-- b\n>bad\n+ text` })
+    for (const arrow of arrows.split(' ')) {
+      expect(html).toContain(`<span style="color:#79B8FF">${arrow.replaceAll('<', '&#x3C;')}</span>`)
+    }
+    expect(html).toContain('<span style="color:#E1E4E8">&#x3C;=> &#x3C;-> !== a ></span>')
+    expect(html).toContain('<span style="color:#79B8FF">--</span>')
+    expect(html).toContain('<span style="color:#E1E4E8">>bad</span>')
+    expect(html).toContain('<span style="color:#E1E4E8">+ text</span>')
+    expect(createCarveRenderer()('a >-- b\n')).toContain('a &gt;– b')
+  })
+
   it('highlights a file-backed render, the path every Eleventy template takes', async () => {
     const root = mkdtempSync(join(tmpdir(), 'eleventy-carve-shiki-'))
     try {
