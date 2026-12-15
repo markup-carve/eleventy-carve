@@ -6,7 +6,7 @@ Eleventy Carve 0.2.2 is built on Carve 0.2.2 and updates syntax highlighting for
 
 ### Fixes
 
-- When linting is enabled, site builds now report findings inside divs handled by extensions (#81).
+- Linting no longer reports duplicate or false warnings inside divs handled by extensions (#81).
 
 ### Improvements
 
