@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.2 - 2026-12-15
+
+Eleventy Carve 0.2.2 is built on Carve 0.2.2 and updates syntax highlighting for Carve code blocks.
+
+### Fixes
+
+- When linting is enabled, site builds now report findings inside divs handled by extensions (#81).
+
+### Improvements
+
+- Optional Shiki highlighting now uses Carve grammars 0.2.5 or later in the 0.2 series (#81).
+
+**Full Changelog**: https://github.com/markup-carve/eleventy-carve/compare/0.2.1...0.2.2
+
 ## 0.2.1 - 2026-12-12
 
 Eleventy templates now use the Carve 0.2.1 engine.
