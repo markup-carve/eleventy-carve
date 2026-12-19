@@ -1,2 +1,3 @@
 # Merges left out of the CHANGELOG on purpose, one per line as `<number>: <reason>`.
 65: temporary development pin, replaced by the published release pin in #66
+85: dev dependency and lockfile move to carve-grammars 0.2.9; the shipped peer range is unchanged
