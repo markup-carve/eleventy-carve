@@ -37,6 +37,14 @@ describe('Shiki highlighting', () => {
     expect(createCarveRenderer()('a >-- b\n')).toContain('a &gt;– b')
   })
 
+  it('colors fence and div attribute blocks inside a Carve fence', async () => {
+    const highlighter = await createCarveHighlighter()
+    const html = await highlighter.highlight({ lang: 'carve', code: '``` python {#ex .x}\nprint(1)\n```\n\n::: note {.warn}\ntext\n:::' })
+    expect(html).toContain('<span style="color:#B392F0">#ex</span>')
+    expect(html).toContain('<span style="color:#B392F0">.x</span>')
+    expect(html).toContain('<span style="color:#B392F0">.warn</span>')
+  })
+
   it('highlights a file-backed render, the path every Eleventy template takes', async () => {
     const root = mkdtempSync(join(tmpdir(), 'eleventy-carve-shiki-'))
     try {
