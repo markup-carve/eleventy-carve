@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.3 - 2026-12-19
+
+Eleventy Carve 0.2.3 is built on Carve 0.2.3, which turns eight style lint rules off by default.
+
+### Improvements
+
+- Rendering, includes and lint use Carve 0.2.3. Attributes after a fence opener (```` ```js {.x} ````) reach the code block, and `lint: true` no longer reports the eight style rules; the plugin guide lists them and shows how the `rules` map turns one back on (#83).
+
+**Full Changelog**: https://github.com/markup-carve/eleventy-carve/compare/0.2.2...0.2.3
+
 ## 0.2.2 - 2026-12-15
 
 Eleventy Carve 0.2.2 is built on Carve 0.2.2 and updates syntax highlighting for Carve code blocks.
