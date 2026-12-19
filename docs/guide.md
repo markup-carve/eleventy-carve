@@ -87,6 +87,14 @@ config.addPlugin(carvePlugin, {
 
 The `rules` map uses `on` and `off`. The old `enabledRules` list and `captionLookingParagraph` boolean are translated for compatibility; `ignoredFiles` is filtered by this plugin. Suppression comments in the source still work. Lint uses the 0.2 diagnostic codes and lowercase severity values.
 
+Since Carve 0.2.3, eight style rules are off unless the `rules` map turns them on: `block-opener-overindented`, `fence-closer-indented`, `figure-group-single-panel`, `heading-marker-mixed`, `list-item-block-overindented`, `plus-attach`, `slash-emphasis-across-lines`, and `table-column-arity`. `lint: true` does not report them. To keep a style check, list it:
+
+```js
+config.addPlugin(carvePlugin, {
+  lint: { rules: { 'heading-marker-mixed': 'on', 'table-column-arity': 'on' } },
+})
+```
+
 ## Carve 0.1 sources
 
 A site moving from Carve 0.1 can set `upgradeHints: true`. Each template then runs through the engine's 0.1 to 0.2 upgrade (`@markup-carve/carve/upgrade`), and each distinct row of its report reaches `onWarning` with `channel: 'upgrade'`, the row id as `code` (`U-065`), and the `line` of the file:
