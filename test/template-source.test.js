@@ -70,6 +70,12 @@ describe('a virtual template', () => {
     expect(warnings.find((warning) => warning.code === 'broken-fragment-link').line).toBe(8)
   })
 
+  it('renders content given as a promise from the whole source', async () => {
+    const { pages } = await build({ '_includes/show.njk': '{{ title }}|{{ content | safe }}' }, {}, (config) =>
+      config.addTemplate('virtual.crv', Promise.resolve('---\ntitle: Hi\n---\n---\nInner\n---\nBody\n'), { layout: 'show.njk' }))
+    expect(pages['virtual.crv'].content).toMatch(/^Hi\|[^]*Inner[^]*Body/)
+  })
+
   it('renders from a directory that does not exist', async () => {
     const { pages, warnings } = await build({}, {}, (config) => config.addTemplate('docs/virtual.crv', 'Hi\n\n{{ part.txt }}\n'))
     expect(pages['docs/virtual.crv'].content).toContain('<p>Hi</p>')

@@ -208,13 +208,27 @@ function documentFrontmatter(children) {
   return first?.type === 'frontmatter' && (first.pos === undefined || first.pos.startLine === 1) ? first : undefined
 }
 
-/** Read a template's source: the file, or the content given to `addTemplate()`. */
+/**
+ * Read a template's source: the file, or the content given to `addTemplate()`.
+ * That content can be a promise, which `load` settles for later `read` calls.
+ */
 function templateReader(eleventyConfig) {
-  return (inputPath) => {
-    const id = path.relative(eleventyConfig.directories?.input ?? '.', inputPath).replaceAll(path.sep, '/')
-    const virtual = eleventyConfig.virtualTemplates?.[id]
-    return virtual ? String(virtual.content ?? '') : readFileSync(inputPath, 'utf8')
+  const settled = new WeakMap()
+  const virtualTemplate = (inputPath) =>
+    eleventyConfig.virtualTemplates?.[path.relative(eleventyConfig.directories?.input ?? '.', inputPath).replaceAll(path.sep, '/')]
+  function read(inputPath) {
+    const virtual = virtualTemplate(inputPath)
+    if (!virtual) return readFileSync(inputPath, 'utf8')
+    if (typeof virtual.content?.then !== 'function') return String(virtual.content ?? '')
+    if (!settled.has(virtual.content)) throw new Error(`eleventy-carve: the content of ${inputPath} is not loaded yet`)
+    return settled.get(virtual.content)
   }
+  async function load(inputPath) {
+    const content = virtualTemplate(inputPath)?.content
+    if (typeof content?.then === 'function') settled.set(content, String((await content) ?? ''))
+    return read(inputPath)
+  }
+  return { read, load }
 }
 
 /**
@@ -312,7 +326,7 @@ export default function carvePlugin(eleventyConfig, options = {}) {
 
   if (options.includeRoot && path.isAbsolute(options.includeRoot) && (options.includes ?? true)) watchIncludeRoot(eleventyConfig, options.includeRoot)
 
-  const readTemplate = templateReader(eleventyConfig)
+  const templates = templateReader(eleventyConfig)
 
   eleventyConfig.addExtension(formats, {
     // Carve handles its own frontmatter fence; tell Eleventy not to also run
@@ -323,11 +337,11 @@ export default function carvePlugin(eleventyConfig, options = {}) {
     // object this returns with directory data, layout data, etc. `title`,
     // `layout`, `permalink`, `tags`, `date`, … all flow through here.
     getData: async function (inputPath) {
-      return extractFrontmatter(readTemplate(inputPath))
+      return extractFrontmatter(await templates.load(inputPath))
     },
 
     compile: function (inputContent, inputPath) {
-      const source = templateSource(inputContent, inputPath, readTemplate)
+      const source = templateSource(inputContent, inputPath, templates.read)
       const addDependencies = this?.addDependencies
       const renderCarve = createCarveRenderer({
         ...options,
