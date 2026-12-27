@@ -300,11 +300,15 @@ function realPath(file) {
  * directory must stay out, or every build would start the next one. No target
  * is added where Eleventy names a changed file differently from the template:
  * outside the working directory, and where a symlink gives a path two names.
+ * Returns why no target was added, if so.
  */
 function watchIncludeRoot(eleventyConfig, includeRoot) {
   const { input = '.', output = '_site' } = eleventyConfig.directories ?? {}
-  if (!contains('.', includeRoot) || contains(output, input) || contains(output, includeRoot)) return
-  if ([includeRoot, input, output].some((directory) => realPath(directory) !== path.resolve(directory))) return
+  if (!contains('.', includeRoot)) return 'it is outside the directory Eleventy runs from'
+  if (contains(output, input)) return 'the output directory contains the input directory'
+  if (contains(output, includeRoot)) return 'the output directory contains it'
+  const linked = Object.entries({ includeRoot, input, output }).find(([, directory]) => realPath(directory) !== path.resolve(directory))
+  if (linked) return `${linked[0] === 'includeRoot' ? 'it' : `the ${linked[0]} directory`} is reached through a symlink`
   if (contains(includeRoot, output)) eleventyConfig.watchIgnores.add(`${eleventyPath(output)}/**`)
   eleventyConfig.watchIgnores.add('**/.git/**')
   eleventyConfig.addWatchTarget(eleventyPath(includeRoot))
@@ -388,7 +392,23 @@ export default function carvePlugin(eleventyConfig, options = {}) {
 
   eleventyConfig.addTemplateFormats(formats)
 
-  if (options.includeRoot && path.isAbsolute(options.includeRoot) && (options.includes ?? true)) watchIncludeRoot(eleventyConfig, options.includeRoot)
+  function onWarning(warning) {
+    if (options.onWarning) options.onWarning(warning)
+    else console.warn(`eleventy-carve: ${warning.message}`)
+  }
+
+  if (options.includeRoot && path.isAbsolute(options.includeRoot) && (options.includes ?? true)) {
+    let reason = watchIncludeRoot(eleventyConfig, options.includeRoot)
+    // Eleventy's emitter calls a `once` listener on every build.
+    eleventyConfig.on('eleventy.before', ({ runMode }) => {
+      if (!reason || runMode === 'build') return
+      onWarning({
+        code: 'include-root-not-watched', rule: 'include-root-not-watched', severity: 'warning', channel: 'watch',
+        message: `includeRoot ${options.includeRoot} is not watched, because ${reason}. A change to an included file there may not start a rebuild. [include-root-not-watched]`,
+      })
+      reason = undefined
+    })
+  }
 
   const templates = templateReader(eleventyConfig)
   const isCarve = (file) => typeof file === 'string' && formats.some((format) => file.endsWith(`.${format}`))
@@ -425,10 +445,7 @@ export default function carvePlugin(eleventyConfig, options = {}) {
           if (dependency.resolved) addDependencies?.(inputPath, [dependency.id, realPath(dependency.id)].map(eleventyPath))
           options.onDependency?.(dependency)
         },
-        onWarning(warning) {
-          if (options.onWarning) options.onWarning(warning)
-          else console.warn(`eleventy-carve: ${warning.message}`)
-        },
+        onWarning,
       }, inputPath)
       // Eleventy calls this once per output with the merged data.
       return async function (data) {

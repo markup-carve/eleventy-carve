@@ -24,10 +24,11 @@ function site(files) {
   return root
 }
 
-async function start(root, options = {}, { input = 'input', output = '_site' } = {}) {
+async function start(root, options = {}, { input = 'input', output = '_site' } = {}, runMode = 'build') {
   const { default: Eleventy } = await import(eleventyEntry.href)
   const eleventy = new Eleventy(join(root, input), join(root, output), {
     quietMode: true,
+    runMode,
     config: (config) => { config.addPlugin(carvePlugin, options) },
   })
   eleventy.setIsVerbose(false)
@@ -68,37 +69,61 @@ describe('with includeRoot', () => {
   const page = { 'input/a.crv': '{{ ../shared/code.py @code }}\n', 'shared/code.py': 'x = 1\n' }
 
   // Eleventy watches relative to the working directory.
-  async function watched(root, options, directories) {
+  async function watched(root, options, directories, runMode = 'watch') {
     process.chdir(root)
-    const eleventy = await start('.', options, directories)
+    const warnings = []
+    const eleventy = await start('.', { ...options, onWarning: (warning) => warnings.push(warning) }, directories, runMode)
     await eleventy.toJSON()
     await eleventy.initWatch()
-    return { targets: await eleventy.getWatchedFiles(), ignored: eleventy.getChokidarConfig().ignored }
+    await eleventy.restart()
+    await eleventy.toJSON()
+    return {
+      targets: await eleventy.getWatchedFiles(),
+      ignored: eleventy.getChokidarConfig().ignored,
+      unwatched: warnings.filter((warning) => warning.code === 'include-root-not-watched').map((warning) => warning.message),
+    }
   }
+
+  const message = (includeRoot, reason) =>
+    `includeRoot ${includeRoot} is not watched, because ${reason}. A change to an included file there may not start a rebuild. [include-root-not-watched]`
+
+  it('says nothing about watching in a plain build', async () => {
+    const root = site(page)
+    expect((await watched(root, { includeRoot: join(root, '..') }, {}, 'build')).unwatched).toEqual([])
+  })
 
   it('watches the directory once and leaves the output directory out', async () => {
     const root = site(page)
-    const { targets, ignored } = await watched(root, { includeRoot: root })
+    const { targets, ignored, unwatched } = await watched(root, { includeRoot: root })
+    expect(unwatched).toEqual([])
     expect(targets.filter((target) => target === './**')).toHaveLength(1)
     expect(ignored).toContain('./_site/**')
   })
 
-  it.each(['input', 'shared', '_site'])('adds no watch target when %s is a symlink', async (name) => {
+  it.each([
+    ['input', 'the input directory'],
+    ['shared', 'it'],
+    ['_site', 'the output directory'],
+  ])('adds no watch target and says so when %s is a symlink', async (name, subject) => {
     const root = site({ 'real/a.crv': 'A\n', 'input/a.crv': 'A\n' })
     symlinkSync(join(root, 'real'), join(root, 'link'), 'junction')
     const directories = { input: 'input', _site: '_site', shared: '.', [name]: 'link' }
-    const { targets, ignored } = await watched(root, { includeRoot: join(root, directories.shared) }, { input: directories.input, output: directories._site })
+    const includeRoot = join(root, directories.shared)
+    const { targets, ignored, unwatched } = await watched(root, { includeRoot }, { input: directories.input, output: directories._site })
+    expect(unwatched).toEqual([message(includeRoot, `${subject} is reached through a symlink`)])
     expect(targets.filter((target) => /^\.\/(link\/)?\*\*$/.test(target))).toEqual([])
     expect(ignored).not.toContain('./link/**')
   })
 
   it.each([
-    ['the output directory holds the input directory', '.', { input: 'out/input', output: 'out' }],
-    ['the output directory holds the include root', 'shared', { input: 'input', output: '.' }],
-    ['the include root is outside the working directory', '..', {}],
-  ])('adds no watch target when %s', async (_, includeRoot, directories) => {
-    const root = site({ 'input/a.crv': 'A\n', 'out/input/a.crv': 'A\n', 'shared/b.txt': 'B\n' })
-    const { targets } = await watched(root, { includeRoot: join(root, includeRoot) }, directories)
-    expect(targets.filter((target) => /^(\.\/|\.\.\/|\.\/shared\/)\*\*$/.test(target))).toEqual([])
+    ['the output directory holds the input directory', '.', { input: 'out/input', output: 'out' }, 'the output directory contains the input directory'],
+    ['the output directory holds the include root', 'shared', { input: 'input', output: '.' }, 'the output directory contains the input directory'],
+    ['the output directory holds only the include root', 'out/shared', { input: 'input', output: 'out' }, 'the output directory contains it'],
+    ['the include root is outside the working directory', '..', {}, 'it is outside the directory Eleventy runs from'],
+  ])('adds no watch target and says so when %s', async (_, includeRoot, directories, reason) => {
+    const root = site({ 'input/a.crv': 'A\n', 'out/input/a.crv': 'A\n', 'out/shared/b.txt': 'B\n', 'shared/b.txt': 'B\n' })
+    const { targets, unwatched } = await watched(root, { includeRoot: join(root, includeRoot) }, directories)
+    expect(unwatched).toEqual([message(join(root, includeRoot), reason)])
+    expect(targets.filter((target) => /^(\.\/|\.\.\/|\.\/(out\/)?shared\/)\*\*$/.test(target))).toEqual([])
   })
 })
