@@ -10,8 +10,9 @@ const eleventyEntry = new URL('../example/node_modules/@11ty/eleventy/src/Eleven
 const roots = []
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })
 
-async function build(files, options = {}) {
+async function build(files, options = {}, configure = () => {}) {
   const root = mkdtempSync(join(tmpdir(), 'eleventy-carve-source-'))
+  mkdirSync(join(root, 'input'))
   roots.push(root)
   for (const [file, text] of Object.entries(files)) {
     mkdirSync(join(root, 'input', file, '..'), { recursive: true })
@@ -23,6 +24,7 @@ async function build(files, options = {}) {
     quietMode: true,
     config(config) {
       config.addPlugin(carvePlugin, { ...options, onWarning: (warning) => warnings.push(warning) })
+      configure(config)
     },
   })
   eleventy.setIsVerbose(false)
@@ -54,5 +56,29 @@ describe('a template renders from the whole file', () => {
   it('still renders a template with no frontmatter', async () => {
     const { pages } = await build({ 'plain.crv': '# Plain\n' })
     expect(pages['plain.crv'].content).toContain('<h1>Plain</h1>')
+  })
+})
+
+describe('a virtual template', () => {
+  it('renders the content given to addTemplate, with its includes', async () => {
+    const { pages, warnings } = await build(
+      { '_includes/show.njk': '{{ title }}|{{ content | safe }}', 'part.txt': 'Part.\n' },
+      { lint: true },
+      (config) => config.addTemplate('virtual.crv', '---\ntitle: Hi\n---\n***\n\n{{ part.txt }}\n\n[x](#gone)\n', { layout: 'show.njk' }),
+    )
+    expect(pages['virtual.crv'].content).toMatch(/^Hi\|<hr>\n<p>Part\.<\/p>/)
+    expect(warnings.find((warning) => warning.code === 'broken-fragment-link').line).toBe(8)
+  })
+
+  it('renders content given as a promise from the whole source', async () => {
+    const { pages } = await build({ '_includes/show.njk': '{{ title }}|{{ content | safe }}' }, {}, (config) =>
+      config.addTemplate('virtual.crv', Promise.resolve('---\ntitle: Hi\n---\n---\nInner\n---\nBody\n'), { layout: 'show.njk' }))
+    expect(pages['virtual.crv'].content).toMatch(/^Hi\|[^]*Inner[^]*Body/)
+  })
+
+  it('renders from a directory that does not exist', async () => {
+    const { pages, warnings } = await build({}, {}, (config) => config.addTemplate('docs/virtual.crv', 'Hi\n\n{{ part.txt }}\n'))
+    expect(pages['docs/virtual.crv'].content).toContain('<p>Hi</p>')
+    expect(warnings.map((warning) => warning.code)).toContain('include-not-found')
   })
 })
