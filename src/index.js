@@ -251,22 +251,17 @@ function realPath(file) {
 /**
  * Watch `includeRoot` from the start: Eleventy copies the watch targets before
  * the first render, so a file found while rendering comes too late. The output
- * directory must stay out, or every build would start the next one. A target
- * outside the working directory makes Eleventy misname every changed file, and
- * it then serves edited templates from its cache.
+ * directory must stay out, or every build would start the next one. No target
+ * is added where Eleventy names a changed file differently from the template:
+ * outside the working directory, and where a symlink gives a path two names.
  */
 function watchIncludeRoot(eleventyConfig, includeRoot) {
   const { input = '.', output = '_site' } = eleventyConfig.directories ?? {}
-  const watched = [path.resolve(includeRoot), realPath(includeRoot)].find((directory) => contains('.', directory))
-  if (!watched) return
-  const [realRoot, realOutput] = [realPath(watched), realPath(output)]
-  if (contains(realOutput, realPath(input)) || contains(realOutput, realRoot)) return
-  // A symlinked output directory is reported under its target as well.
-  for (const directory of [path.resolve(output), path.join(watched, path.relative(realRoot, realOutput))]) {
-    if (contains(watched, directory)) eleventyConfig.watchIgnores.add(`${eleventyPath(directory)}/**`)
-  }
+  if (!contains('.', includeRoot) || contains(output, input) || contains(output, includeRoot)) return
+  if ([includeRoot, input, output].some((directory) => realPath(directory) !== path.resolve(directory))) return
+  if (contains(includeRoot, output)) eleventyConfig.watchIgnores.add(`${eleventyPath(output)}/**`)
   eleventyConfig.watchIgnores.add('**/.git/**')
-  eleventyConfig.addWatchTarget(eleventyPath(watched))
+  eleventyConfig.addWatchTarget(eleventyPath(includeRoot))
 }
 
 /**

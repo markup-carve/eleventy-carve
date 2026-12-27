@@ -83,24 +83,13 @@ describe('with includeRoot', () => {
     expect(ignored).toContain('./_site/**')
   })
 
-  it('leaves the target of a symlinked output directory out', async () => {
-    const root = site({ ...page, 'public/index.html': '' })
-    symlinkSync(join(root, 'public'), join(root, '_site'), 'junction')
-    const { ignored } = await watched(root, { includeRoot: root })
-    expect(ignored).toContain('./public/**')
-  })
-
-  it('leaves an output directory out that does not exist yet, below a symlink', async () => {
-    const root = site(page)
-    const alias = `${root}-alias`
-    symlinkSync(root, alias, 'junction')
-    roots.push(alias)
-    process.chdir(root)
-    const eleventy = await start('.', { includeRoot: alias }, { output: relative('.', join(alias, '_site')) })
-    await eleventy.init()
-    await eleventy.initWatch()
-    expect(await eleventy.getWatchedFiles()).toContain('./**')
-    expect(eleventy.getChokidarConfig().ignored).toContain('./_site/**')
+  it.each(['input', 'shared', '_site'])('adds no watch target when %s is a symlink', async (name) => {
+    const root = site({ 'real/a.crv': 'A\n', 'input/a.crv': 'A\n' })
+    symlinkSync(join(root, 'real'), join(root, 'link'), 'junction')
+    const directories = { input: 'input', _site: '_site', shared: '.', [name]: 'link' }
+    const { targets, ignored } = await watched(root, { includeRoot: join(root, directories.shared) }, { input: directories.input, output: directories._site })
+    expect(targets.filter((target) => /^\.\/(link\/)?\*\*$/.test(target))).toEqual([])
+    expect(ignored).not.toContain('./link/**')
   })
 
   it.each([
