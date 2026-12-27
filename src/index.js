@@ -76,14 +76,14 @@ function reportDiagnostics(source, result, options, root, seen = new Set()) {
   })
 }
 
-function reportLint(source, options, extensions, includes, root, sourcePath) {
+function reportLint(source, options, headingIds, extensions, includes, root, sourcePath) {
   if (!options.lint) return
   const settings = options.lint === true ? {} : options.lint
   const rules = { ...settings.rules }
   for (const name of settings.enabledRules ?? []) rules[name] = 'on'
   if (settings.captionLookingParagraph !== undefined) rules['caption-looking-paragraph'] = settings.captionLookingParagraph ? 'on' : 'off'
   const ignored = new Set(settings.ignoredFiles?.flatMap(fileIds) ?? [])
-  const findings = lint(source, { rules, platforms: settings.platforms, includes, extensions })
+  const findings = lint(source, { rules, platforms: settings.platforms, includes, extensions, headingIds })
     .filter((finding) => finding.channel === 'lint' && !ignored.has(finding.file && root ? path.resolve(root, finding.file) : sourcePath ? path.resolve(sourcePath) : undefined))
   reportDiagnostics(source, { diagnostics: findings, suppressedDiagnostics: 0 }, options, root)
 }
@@ -163,7 +163,7 @@ export function createCarveRenderer(options = {}, sourcePath) {
     for (const dependency of includeDependencies(parsed.tree)) options.onDependency?.({ id: dependency.file && root ? path.resolve(root, dependency.file) : dependency.file ?? dependency.path, resolved: dependency.read, ...dependency })
     const seen = new Set()
     reportDiagnostics(source, parsed, options, root, seen)
-    reportLint(source, options, extensions, includes, root, sourcePath)
+    reportLint(source, options, carveOptions.headingIds, extensions, includes, root, sourcePath)
     if (options.upgradeHints) reportUpgrade(source, options, sourcePath)
     const highlightedCode = extraExtensions?.codeBlockRenderer
     const originalCode = carveOptions.codeBlockRenderer
