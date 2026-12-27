@@ -117,9 +117,36 @@ describe('frontmatter', () => {
     expect(html).toContain('<template')
   })
 
+  it('waits for promised content that the build settles', async () => {
+    let settle
+    const { pages } = await build({}, {}, (config) => {
+      config.addTemplate('virtual.crv', new Promise((resolve) => { settle = resolve }))
+      config.on('eleventy.before', () => settle('--- My diary\n'))
+    })
+    expect(pages['virtual.crv'].content).toBe('<p>— My diary</p>')
+  })
+
+  it('keeps an opening line that only resembles a format name', async () => {
+    expect(await page('---  JSON\n{"title":1}\n---\nHello\n')).toMatch(/^\|\|\|<p>—\s+JSON\n[^]*Hello<\/p>$/)
+  })
+
+  it('keeps the metadata of a block without a closing delimiter', async () => {
+    expect(await page('---\ntitle: T-  \n', { carveOptions: { roundtrip: true } })).toContain('<template')
+  })
+
+  it('accepts a single template format', async () => {
+    expect(await page('--- My diary\n', { templateFormats: 'crv' })).toBe('|||<p>— My diary</p>')
+  })
+
+  it("leaves a site's own parser for a format name in place", async () => {
+    const { pages } = await build({ 'page.njk': '---JSON\nx\n---\n{{ title }}' }, {}, parsing({ parsers: { JSON: () => ({ title: 'Own' }) } }))
+    expect(pages['page.njk'].content).toBe('Own')
+  })
+
   // What gray-matter does for Eleventy stays as it is.
   it.each([
     ['custom delimiters', { delimiters: '+++' }, '+++\ntitle: T\n+++\nBody\n', 'T|||<p>Body</p>'],
+    ['the engine names gray-matter knows in any case', {}, '---  YML\ntitle: T\n---\nBody\n', 'T|||<p>Body</p>'],
     ['a delimiter pair', { delimiters: ['<!--', '-->'] }, '<!--\ntitle: T\n-->\nBody\n', 'T|||<p>Body</p>'],
     ['an engine with a name of two words', { engines: { 'my format': () => ({ title: 'T' }) } }, '---my format\nx\n---\nBody\n', 'T|||<p>Body</p>'],
     ['an excerpt separator', { excerpt: true, excerpt_separator: '@@@' }, '---\ntitle: T\n---\nIntro\n@@@\nRest\n', 'T|Intro\n||<p>Intro\nRest</p>'],
