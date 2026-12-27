@@ -237,11 +237,14 @@ function contains(directory, file) {
   return relative.split(path.sep)[0] !== '..' && !path.isAbsolute(relative)
 }
 
+/** The path with every symlink resolved, for a file that need not exist yet. */
 function realPath(file) {
+  const absolute = path.resolve(file)
   try {
-    return realpathSync(file)
+    return realpathSync(absolute)
   } catch {
-    return path.resolve(file)
+    const parent = path.dirname(absolute)
+    return parent === absolute ? absolute : path.join(realPath(parent), path.basename(absolute))
   }
 }
 
@@ -254,11 +257,14 @@ function realPath(file) {
  */
 function watchIncludeRoot(eleventyConfig, includeRoot) {
   const { input = '.', output = '_site' } = eleventyConfig.directories ?? {}
-  const watched = [includeRoot, realPath(includeRoot)].find((directory) => contains('.', directory))
-  // Changes below a symlinked output directory are reported under its target.
-  const outputs = [path.resolve(output), realPath(output)]
-  if (!watched || outputs.some((directory) => contains(directory, input) || contains(directory, watched))) return
-  for (const directory of outputs) if (contains(watched, directory)) eleventyConfig.watchIgnores.add(`${eleventyPath(directory)}/**`)
+  const watched = [path.resolve(includeRoot), realPath(includeRoot)].find((directory) => contains('.', directory))
+  if (!watched) return
+  const [realRoot, realOutput] = [realPath(watched), realPath(output)]
+  if (contains(realOutput, realPath(input)) || contains(realOutput, realRoot)) return
+  // A symlinked output directory is reported under its target as well.
+  for (const directory of [path.resolve(output), path.join(watched, path.relative(realRoot, realOutput))]) {
+    if (contains(watched, directory)) eleventyConfig.watchIgnores.add(`${eleventyPath(directory)}/**`)
+  }
   eleventyConfig.watchIgnores.add('**/.git/**')
   eleventyConfig.addWatchTarget(eleventyPath(watched))
 }
@@ -316,7 +322,7 @@ export default function carvePlugin(eleventyConfig, options = {}) {
         ...options,
         onDependency(dependency) {
           // Incremental builds render this page again when the included file changes.
-          if (dependency.resolved) addDependencies?.(inputPath, [eleventyPath(dependency.id)])
+          if (dependency.resolved) addDependencies?.(inputPath, [dependency.id, realPath(dependency.id)].map(eleventyPath))
           options.onDependency?.(dependency)
         },
         onWarning(warning) {

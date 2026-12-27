@@ -37,13 +37,19 @@ async function start(root, options = {}, { input = 'input', output = '_site' } =
 const fromHere = (...parts) => relative('.', join(...parts)).replaceAll('\\', '/')
 
 describe('an incremental build', () => {
-  it('renders the pages that include the changed file, build after build', async () => {
+  it.each([
+    ['the default include root', () => ({})],
+    ['an include root that is a symlink', (root) => {
+      symlinkSync(join(root, 'input'), join(root, 'alias'), 'junction')
+      return { includeRoot: join(root, 'alias') }
+    }],
+  ])('renders the pages that include the changed file, build after build, with %s', async (_, options) => {
     const root = site({
       'input/index.crv': '{{ about.crv }}\n',
       'input/about.crv': 'One.\n',
       'input/other.crv': 'Other.\n',
     })
-    const eleventy = await start(root)
+    const eleventy = await start(root, options(root))
     await eleventy.init()
     eleventy.setIncrementalBuild(true)
     await eleventy.toJSON()
@@ -82,6 +88,19 @@ describe('with includeRoot', () => {
     symlinkSync(join(root, 'public'), join(root, '_site'), 'junction')
     const { ignored } = await watched(root, { includeRoot: root })
     expect(ignored).toContain('./public/**')
+  })
+
+  it('leaves an output directory out that does not exist yet, below a symlink', async () => {
+    const root = site(page)
+    const alias = `${root}-alias`
+    symlinkSync(root, alias, 'junction')
+    roots.push(alias)
+    process.chdir(root)
+    const eleventy = await start('.', { includeRoot: alias }, { output: relative('.', join(alias, '_site')) })
+    await eleventy.init()
+    await eleventy.initWatch()
+    expect(await eleventy.getWatchedFiles()).toContain('./**')
+    expect(eleventy.getChokidarConfig().ignored).toContain('./_site/**')
   })
 
   it.each([
