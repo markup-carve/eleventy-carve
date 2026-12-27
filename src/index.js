@@ -227,6 +227,43 @@ function afterLine(text, line) {
   return text.slice(breaks.lastIndex)
 }
 
+/** Eleventy names files relative to the working directory, with forward slashes. */
+function eleventyPath(file) {
+  return path.relative('.', file).replaceAll(path.sep, '/') || '.'
+}
+
+function contains(directory, file) {
+  const relative = path.relative(directory, file)
+  return relative.split(path.sep)[0] !== '..' && !path.isAbsolute(relative)
+}
+
+/** The path with every symlink resolved, for a file that need not exist yet. */
+function realPath(file) {
+  const absolute = path.resolve(file)
+  try {
+    return realpathSync(absolute)
+  } catch {
+    const parent = path.dirname(absolute)
+    return parent === absolute ? absolute : path.join(realPath(parent), path.basename(absolute))
+  }
+}
+
+/**
+ * Watch `includeRoot` from the start: Eleventy copies the watch targets before
+ * the first render, so a file found while rendering comes too late. The output
+ * directory must stay out, or every build would start the next one. No target
+ * is added where Eleventy names a changed file differently from the template:
+ * outside the working directory, and where a symlink gives a path two names.
+ */
+function watchIncludeRoot(eleventyConfig, includeRoot) {
+  const { input = '.', output = '_site' } = eleventyConfig.directories ?? {}
+  if (!contains('.', includeRoot) || contains(output, input) || contains(output, includeRoot)) return
+  if ([includeRoot, input, output].some((directory) => realPath(directory) !== path.resolve(directory))) return
+  if (contains(includeRoot, output)) eleventyConfig.watchIgnores.add(`${eleventyPath(output)}/**`)
+  eleventyConfig.watchIgnores.add('**/.git/**')
+  eleventyConfig.addWatchTarget(eleventyPath(includeRoot))
+}
+
 /**
  * Eleventy plugin entry point.
  *
@@ -257,6 +294,8 @@ export default function carvePlugin(eleventyConfig, options = {}) {
 
   eleventyConfig.addTemplateFormats(formats)
 
+  if (options.includeRoot && path.isAbsolute(options.includeRoot) && (options.includes ?? true)) watchIncludeRoot(eleventyConfig, options.includeRoot)
+
   eleventyConfig.addExtension(formats, {
     // Carve handles its own frontmatter fence; tell Eleventy not to also run
     // gray-matter over the file (its `---` parser would otherwise fight ours).
@@ -273,10 +312,12 @@ export default function carvePlugin(eleventyConfig, options = {}) {
 
     compile: function (inputContent, inputPath) {
       const source = templateSource(inputContent, inputPath)
+      const addDependencies = this?.addDependencies
       const renderCarve = createCarveRenderer({
         ...options,
         onDependency(dependency) {
-          if (dependency.resolved) eleventyConfig.addWatchTarget(dependency.id)
+          // Incremental builds render this page again when the included file changes.
+          if (dependency.resolved) addDependencies?.(inputPath, [dependency.id, realPath(dependency.id)].map(eleventyPath))
           options.onDependency?.(dependency)
         },
         onWarning(warning) {
