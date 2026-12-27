@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import carvePlugin from '../src/index.js'
@@ -15,7 +15,7 @@ afterEach(() => {
 })
 
 function site(files) {
-  const root = mkdtempSync(join(tmpdir(), 'eleventy-carve-include-'))
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'eleventy-carve-include-')))
   roots.push(root)
   for (const [file, text] of Object.entries(files)) {
     mkdirSync(join(root, file, '..'), { recursive: true })
