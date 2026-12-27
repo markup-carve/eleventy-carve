@@ -211,9 +211,12 @@ function documentFrontmatter(children) {
 /**
  * Read a template's source: the file, or the content given to `addTemplate()`.
  * That content can be a promise, which `load` settles for later `read` calls.
+ * Eleventy waits for it as well, so `share` puts one promise in place of content
+ * that can be awaited only once.
  */
 function templateReader(eleventyConfig) {
   const settled = new WeakMap()
+  const shared = new WeakSet()
   const virtualTemplate = (inputPath) =>
     eleventyConfig.virtualTemplates?.[path.relative(eleventyConfig.directories?.input ?? '.', inputPath).replaceAll(path.sep, '/')]
   function read(inputPath) {
@@ -228,7 +231,16 @@ function templateReader(eleventyConfig) {
     if (typeof content?.then === 'function') settled.set(content, String((await content) ?? ''))
     return read(inputPath)
   }
-  return { read, load }
+  function share(file, mergedTemplates) {
+    const definition = eleventyConfig.virtualTemplates[file]
+    const { content } = definition
+    if (typeof content?.then !== 'function' || shared.has(content)) return
+    const promise = (async () => content)()
+    shared.add(promise)
+    // Eleventy reads a merged copy of the definition.
+    definition.content = mergedTemplates[file].content = promise
+  }
+  return { read, load, share }
 }
 
 /**
@@ -385,7 +397,10 @@ export default function carvePlugin(eleventyConfig, options = {}) {
     // The getter cannot wait for promised content, so the promise is followed
     // from here on. The build may settle it later, and Eleventy reports a rejection.
     const { input = '.' } = eleventyConfig.directories ?? {}
-    for (const file of Object.keys(eleventyConfig.virtualTemplates ?? {}).filter(isCarve)) templates.load(path.join(input, file)).catch(() => {})
+    for (const file of Object.keys(eleventyConfig.virtualTemplates ?? {}).filter(isCarve)) {
+      templates.share(file, config.getConfig().virtualTemplates)
+      templates.load(path.join(input, file)).catch(() => {})
+    }
   })
 
   eleventyConfig.addExtension(formats, {

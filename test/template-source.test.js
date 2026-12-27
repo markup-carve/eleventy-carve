@@ -76,6 +76,25 @@ describe('a virtual template', () => {
     expect(pages['virtual.crv'].content).toMatch(/^Hi\|[^]*Inner[^]*Body/)
   })
 
+  it('renders content that can be awaited only once', async () => {
+    let waits = 0
+    const content = {
+      then(resolve, reject) {
+        if (waits++) reject(new Error('awaited twice'))
+        else resolve('---\ntitle: Hi\n---\nBody\n')
+      },
+    }
+    const { pages } = await build({ '_includes/show.njk': '{{ title }}|{{ content | safe }}' }, {}, (config) =>
+      config.addTemplate('virtual.crv', content, { layout: 'show.njk' }))
+    expect(pages['virtual.crv'].content).toBe('Hi|<p>Body</p>')
+    expect(waits).toBe(1)
+  })
+
+  it('reports the error of promised content that fails', async () => {
+    await expect(build({}, {}, (config) => config.addTemplate('virtual.crv', Promise.reject(new Error('no content')))))
+      .rejects.toThrow(/no content/)
+  })
+
   it('renders from a directory that does not exist', async () => {
     const { pages, warnings } = await build({}, {}, (config) => config.addTemplate('docs/virtual.crv', 'Hi\n\n{{ part.txt }}\n'))
     expect(pages['docs/virtual.crv'].content).toContain('<p>Hi</p>')
