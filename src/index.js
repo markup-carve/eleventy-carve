@@ -19,16 +19,17 @@
  *   }
  */
 
-import { includeDependencies, lint, parse, parseWithDiagnostics, renderWithDiagnostics, stringOffsetOfByte } from '@markup-carve/carve'
+import { includeDependencies, lint, parse, parseWithDiagnostics, renderWithDiagnostics } from '@markup-carve/carve'
 import { wikilinks } from '@markup-carve/carve/extensions'
 import { fileSystemResolver } from '@markup-carve/carve/node'
 import { upgrade } from '@markup-carve/carve/upgrade'
-import { readFileSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { parseFrontmatter } from './frontmatter.js'
 import yaml from 'js-yaml'
 import toml from '@iarna/toml'
 import { codeCollector, highlighterFor } from './highlight.js'
+import { positionIndex } from './positions.js'
 import { wikiResolver } from './wikilinks.js'
 
 /** Translate the plugin's compatibility flags into 0.2 render options. */
@@ -45,19 +46,23 @@ function renderOptions(options) {
   return rest
 }
 
-function location(source, diagnostic) {
-  if (!diagnostic.range) return {}
-  let text = source
-  if (diagnostic.file) {
-    try { text = readFileSync(diagnostic.file, 'utf8') } catch { return {} }
+/** Locate the diagnostics of one render; each text is read and indexed at most once. */
+function diagnosticLocator(source) {
+  const indexes = new Map()
+  return (diagnostic) => {
+    if (!diagnostic.range) return {}
+    if (!indexes.has(diagnostic.file)) {
+      let text = source
+      if (diagnostic.file) {
+        try { text = readFileSync(diagnostic.file, 'utf8') } catch { text = undefined }
+      }
+      indexes.set(diagnostic.file, text === undefined ? undefined : positionIndex(text))
+    }
+    return indexes.get(diagnostic.file)?.(diagnostic.range.startOffset) ?? {}
   }
-  const offset = stringOffsetOfByte(text, diagnostic.range.startOffset)
-  const before = text.slice(0, offset)
-  const lines = before.split(/\r\n|\r|\n/)
-  return { line: lines.length, column: [...lines.at(-1)].length + 1 }
 }
 
-function reportDiagnostics(source, result, options, root, seen = new Set()) {
+function reportDiagnostics(locate, result, options, root, seen = new Set()) {
   for (const diagnostic of result.diagnostics) {
     // The render pass repeats parse findings, sometimes over a wider range, so the range is no part of the key.
     const key = JSON.stringify(diagnostic.path === undefined
@@ -66,7 +71,7 @@ function reportDiagnostics(source, result, options, root, seen = new Set()) {
     if (seen.has(key)) continue
     seen.add(key)
     const file = diagnostic.file && root ? path.resolve(root, diagnostic.file) : diagnostic.file
-    const { line, column } = location(source, { ...diagnostic, file })
+    const { line, column } = locate({ ...diagnostic, file })
     const where = line === undefined ? '' : ` (line ${line}, column ${column}${file ? ` of ${file}` : ''})`
     options.onWarning?.({ ...diagnostic, file, rule: diagnostic.code, line, column, message: `${diagnostic.message} [${diagnostic.code}]${where}` })
   }
@@ -76,7 +81,7 @@ function reportDiagnostics(source, result, options, root, seen = new Set()) {
   })
 }
 
-function reportLint(source, options, headingIds, extensions, includes, root, sourcePath) {
+function reportLint(source, locate, options, headingIds, extensions, includes, root, sourcePath) {
   if (!options.lint) return
   const settings = options.lint === true ? {} : options.lint
   const rules = { ...settings.rules }
@@ -85,7 +90,7 @@ function reportLint(source, options, headingIds, extensions, includes, root, sou
   const ignored = new Set(settings.ignoredFiles?.flatMap(fileIds) ?? [])
   const findings = lint(source, { rules, platforms: settings.platforms, includes, extensions, headingIds })
     .filter((finding) => finding.channel === 'lint' && !ignored.has(finding.file && root ? path.resolve(root, finding.file) : sourcePath ? path.resolve(sourcePath) : undefined))
-  reportDiagnostics(source, { diagnostics: findings, suppressedDiagnostics: 0 }, options, root)
+  reportDiagnostics(locate, { diagnostics: findings, suppressedDiagnostics: 0 }, options, root)
 }
 
 /** Send each distinct record of the 0.1 to 0.2 upgrade to `onWarning`. */
@@ -147,7 +152,8 @@ export function createCarveRenderer(options = {}, sourcePath) {
     if (options.includeRoot && !path.isAbsolute(options.includeRoot)) throw new Error('eleventy-carve: includeRoot must be an absolute path')
     const includes = carveOptions.includes ?? (sourcePath && (options.includes ?? true)
       ? {
-          resolver: fileSystemResolver(root),
+          // The directory of a virtual template need not exist.
+          resolver: options.includeRoot || existsSync(root) ? fileSystemResolver(root) : () => ({ error: 'not-found' }),
           file: path.relative(root, path.resolve(sourcePath)).replaceAll(path.sep, '/'),
         }
       : undefined)
@@ -162,8 +168,9 @@ export function createCarveRenderer(options = {}, sourcePath) {
     }
     for (const dependency of includeDependencies(parsed.tree)) options.onDependency?.({ id: dependency.file && root ? path.resolve(root, dependency.file) : dependency.file ?? dependency.path, resolved: dependency.read, ...dependency })
     const seen = new Set()
-    reportDiagnostics(source, parsed, options, root, seen)
-    reportLint(source, options, carveOptions.headingIds, extensions, includes, root, sourcePath)
+    const locate = diagnosticLocator(source)
+    reportDiagnostics(locate, parsed, options, root, seen)
+    reportLint(source, locate, options, carveOptions.headingIds, extensions, includes, root, sourcePath)
     if (options.upgradeHints) reportUpgrade(source, options, sourcePath)
     const highlightedCode = extraExtensions?.codeBlockRenderer
     const originalCode = carveOptions.codeBlockRenderer
@@ -173,7 +180,7 @@ export function createCarveRenderer(options = {}, sourcePath) {
         ? (node, defaultHtml) => highlightedCode(node, defaultHtml) ?? originalCode(node, defaultHtml)
         : highlightedCode ?? originalCode,
     })
-    reportDiagnostics(source, rendered, options, root, seen)
+    reportDiagnostics(locate, rendered, options, root, seen)
     return rendered.html
   }
 }
@@ -201,6 +208,15 @@ function documentFrontmatter(children) {
   return first?.type === 'frontmatter' && (first.pos === undefined || first.pos.startLine === 1) ? first : undefined
 }
 
+/** Read a template's source: the file, or the content given to `addTemplate()`. */
+function templateReader(eleventyConfig) {
+  return (inputPath) => {
+    const id = path.relative(eleventyConfig.directories?.input ?? '.', inputPath).replaceAll(path.sep, '/')
+    const virtual = eleventyConfig.virtualTemplates?.[id]
+    return virtual ? String(virtual.content ?? '') : readFileSync(inputPath, 'utf8')
+  }
+}
+
 /**
  * Eleventy hands `compile` the body after gray-matter removed the frontmatter.
  * Carve must parse the whole file: otherwise a body starting with `---` is
@@ -208,11 +224,11 @@ function documentFrontmatter(children) {
  * Only the exact body is swapped; `compile` also receives other strings for
  * the same path, such as `eleventyComputed` values.
  */
-function templateSource(inputContent, inputPath) {
+function templateSource(inputContent, inputPath, readTemplate) {
   if (typeof inputContent !== 'string' || !inputPath) return inputContent
   let raw
   try {
-    raw = readFileSync(inputPath, 'utf8')
+    raw = readTemplate(inputPath)
   } catch {
     return inputContent
   }
@@ -296,6 +312,8 @@ export default function carvePlugin(eleventyConfig, options = {}) {
 
   if (options.includeRoot && path.isAbsolute(options.includeRoot) && (options.includes ?? true)) watchIncludeRoot(eleventyConfig, options.includeRoot)
 
+  const readTemplate = templateReader(eleventyConfig)
+
   eleventyConfig.addExtension(formats, {
     // Carve handles its own frontmatter fence; tell Eleventy not to also run
     // gray-matter over the file (its `---` parser would otherwise fight ours).
@@ -305,13 +323,11 @@ export default function carvePlugin(eleventyConfig, options = {}) {
     // object this returns with directory data, layout data, etc. `title`,
     // `layout`, `permalink`, `tags`, `date`, … all flow through here.
     getData: async function (inputPath) {
-      const fs = await import('node:fs/promises')
-      const source = await fs.readFile(inputPath, 'utf8')
-      return extractFrontmatter(source)
+      return extractFrontmatter(readTemplate(inputPath))
     },
 
     compile: function (inputContent, inputPath) {
-      const source = templateSource(inputContent, inputPath)
+      const source = templateSource(inputContent, inputPath, readTemplate)
       const addDependencies = this?.addDependencies
       const renderCarve = createCarveRenderer({
         ...options,
