@@ -3,6 +3,11 @@ export function wikiSlug(page) {
   return page.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9\-_/]/g, '').replace(/-+/g, '-')
 }
 
+/** A lookup key like the slug, but with the letters and digits of every script. */
+function pageKey(name) {
+  return name.normalize('NFC').trim().toLowerCase().replace(/\s+/g, '-').replace(/[^\p{L}\p{M}\p{N}\-_/]/gu, '').replace(/-+/g, '-')
+}
+
 const indexes = new WeakMap()
 
 function add(map, key, url) {
@@ -22,9 +27,9 @@ function indexOf(items) {
   index = { stem: new Map(), file: new Map(), title: new Map() }
   for (const item of items) {
     if (typeof item?.url !== 'string') continue
-    add(index.stem, wikiSlug(String(item.filePathStem ?? '').replace(/^\/+/, '')), item.url)
-    add(index.file, wikiSlug(String(item.fileSlug ?? '')), item.url)
-    if (typeof item.data?.title === 'string') add(index.title, wikiSlug(item.data.title), item.url)
+    add(index.stem, pageKey(String(item.filePathStem ?? '').replace(/^\/+/, '')), item.url)
+    add(index.file, pageKey(String(item.fileSlug ?? '')), item.url)
+    if (typeof item.data?.title === 'string') add(index.title, pageKey(item.data.title), item.url)
   }
   indexes.set(items, index)
   return index
@@ -32,7 +37,7 @@ function indexOf(items) {
 
 function lookup(items, page) {
   const index = indexOf(items)
-  const key = wikiSlug(page)
+  const key = pageKey(page)
   // A folder-qualified name only matches a path stem.
   const tries = key.includes('/') ? [index.stem.get(key)] : [index.stem.get(key), index.file.get(key), index.title.get(key)]
   for (const hits of tries) {

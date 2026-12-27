@@ -53,11 +53,13 @@ The engine's `headingIds` choices include `off`, `keep-case`, `lower`, `ascii`, 
 Pass 0.2 extension definitions through `extensions` and trusted renderer functions through `carveOptions.renderers`. The 0.1 `CarveExtension` objects and helper factories are not accepted by the 0.2 entry. For example, the engine's standard tabs registration is:
 
 ```js
-import { tabsExtensions, tabsRenderer } from '@markup-carve/carve'
+import { tabs } from '@markup-carve/carve/extensions'
+
+const bundle = tabs()
 
 config.addPlugin(carvePlugin, {
-  extensions: tabsExtensions,
-  carveOptions: { renderers: { 'carve.tabs': tabsRenderer } },
+  extensions: bundle.extensions,
+  carveOptions: { renderers: bundle.renderers },
 })
 ```
 
@@ -129,9 +131,9 @@ Load the Carve grammar stylesheet, `@markup-carve/carve-grammars/shiki/carve.css
 
 ## Wiki links
 
-`wikilinks` registers the engine's standard `wiki` matcher, so `:wiki[Page]`, `:wiki[Page|label]`, `:wiki[Page#anchor]` and `:wiki[docs/page]` become links (C2-X-057). The 0.1 `[[Page]]` spelling is not Carve 0.2 syntax: the upgrade tool reports it (U-408) and a target written as `:wiki[Page]` replaces it.
+`wikilinks` registers the engine's standard `wiki` matcher, so `:wiki[Page]`, `:wiki[Page|label]`, `:wiki[Page#anchor]` and `:wiki[docs/page]` become links (C2-X-057). The 0.1 `[[Page]]` spelling is not Carve 0.2 syntax: the upgrade tool reports it (U-423) and a target written as `:wiki[Page]` replaces it.
 
-A target resolves against `collections.all`, or the collection named in `collection`: first by path stem, then by file slug, then by page title. A folder-qualified target only matches a path stem. A missing or ambiguous target sends a `wikilink-unresolved` or `wikilink-ambiguous` warning to `onWarning` and falls back to the engine's slug. A `resolve(page, data)` function runs first and wins when it returns a string. `cssClass` (default `wikilink`) and `newWindow` pass through to the engine. Every generated URL still goes through the URL policy.
+A target resolves against `collections.all`, or the collection named in `collection`: first by path stem, then by file slug, then by page title. Case and punctuation are ignored; letters of every script count. A folder-qualified target only matches a path stem. A missing or ambiguous target sends a `wikilink-unresolved` or `wikilink-ambiguous` warning to `onWarning` and falls back to the engine's slug. A `resolve(page, data)` function runs first and wins when it returns a string. `cssClass` (default `wikilink`) and `newWindow` pass through to the engine. Every generated URL still goes through the URL policy.
 
 ```js
 config.addPlugin(carvePlugin, { wikilinks: { collection: 'docs' } })
