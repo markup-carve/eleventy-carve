@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.4 - 2026-12-27
+
+Eleventy now rebuilds a page when a file it includes changes, and pages that open with a line of dashes render.
+
+### Fixes
+
+- With highlighting on, a code block takes its attributes from the engine, which drops the ones it does not allow. `idPrefix` and source lines apply too (#88).
+- A fence language such as `constructor` keeps the plain code block instead of failing, and pages with many highlighted blocks build faster (#88).
+- Wiki links find page names in every script, and lint checks links against the configured heading IDs (#89).
+- Incremental builds render a page again when a file it includes changes, and watch mode picks up changes below `includeRoot`. If your build writes files there, exclude them with `config.watchIgnores.add()` (#90).
+- Carve templates added with `addTemplate()` render, and pages with many warnings build faster (#91).
+- A page that opens with text such as `--- My diary` renders instead of coming out empty or stopping the build. `---JSON` and `---TOML` work in any letter case (#92).
+
+**Full Changelog**: https://github.com/markup-carve/eleventy-carve/compare/0.2.3...0.2.4
+
 ## 0.2.3 - 2026-12-19
 
 Eleventy Carve 0.2.3 is built on Carve 0.2.3, which turns eight style lint rules off by default.
