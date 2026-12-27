@@ -142,9 +142,11 @@ describe('Shiki highlighting', () => {
   })
 
   it('writes one data-language, also when a transformer set it', async () => {
-    const transformers = [{ pre(node) { node.properties.dataLanguage = 'javascript' } }]
-    expect((await render('```js\nx\n```\n', { transformers })).match(/data-language="[^"]*"/g)).toEqual(['data-language="js"'])
-    expect((await render('```js {data-language=demo}\nx\n```\n', { transformers })).match(/data-language="[^"]*"/g)).toEqual(['data-language="demo"'])
+    for (const property of ['dataLanguage', 'data-language']) {
+      const transformers = [{ pre(node) { node.properties[property] = 'javascript' } }]
+      expect((await render('```js\nx\n```\n', { transformers })).match(/data-language="[^"]*"/g)).toEqual(['data-language="js"'])
+      expect((await render('```js {data-language=demo}\nx\n```\n', { transformers })).match(/data-language="[^"]*"/g)).toEqual(['data-language="demo"'])
+    }
   })
 
   it('treats names of Object.prototype members as unknown languages', async () => {

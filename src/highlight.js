@@ -55,7 +55,8 @@ export async function createCarveHighlighter(options = {}) {
             else if (name !== 'data-language') node.properties[name] = value
           }
           if (block.header !== undefined) node.properties.title = block.header
-          // One property name, also for a transformer that set it.
+          // A transformer may have set either spelling; both print the same attribute.
+          delete node.properties['data-language']
           node.properties.dataLanguage = attributes.get('data-language') ?? block.lang
         },
       }
