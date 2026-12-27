@@ -90,6 +90,32 @@ describe('Carve decides what is frontmatter', () => {
   })
 })
 
+describe('the excerpt option', () => {
+  const layout = (path) => ({ 'input/_includes/show.njk': `[{{ ${path} }}]{{ content | safe }}` })
+
+  it('runs an excerpt function once per page, with the file path', async () => {
+    const paths = []
+    const excerpt = (file, options) => { paths.push(options.filePath) }
+    await build({ 'input/a.crv': 'Body\n' }, {}, (config) => config.setFrontMatterParsingOptions({ excerpt }))
+    expect(paths).toHaveLength(1)
+    expect(paths[0]).toMatch(/input\/a\.crv$/)
+  })
+
+  it('takes the separator from the delimiters and the alias as a path', async () => {
+    const { page } = await build({ ...layout('custom[0].intro'), 'input/a.crv': '---\nlayout: show.njk\n---\nIntro.\n\n+++\n' }, {}, (config) =>
+      config.setFrontMatterParsingOptions({ excerpt: true, delimiters: '+++', excerpt_alias: 'custom[0].intro' }))
+    expect(page.content).toMatch(/^\[Intro\.\n\n\]/)
+  })
+
+  it('cuts the separator from a virtual template', async () => {
+    const { page } = await build(layout('page.excerpt'), {}, (config) => {
+      config.setFrontMatterParsingOptions({ excerpt: true, excerpt_separator: '@@@' })
+      config.addTemplate('virtual.crv', '---\nlayout: show.njk\n---\nIntro.\n@@@\n\nRest.\n')
+    })
+    expect(page.content).toBe('[Intro.\n]<p>Intro.</p>\n<p>Rest.</p>')
+  })
+})
+
 describe('virtual templates', () => {
   it('render from the content given to addTemplate', async () => {
     const { page } = await build({ 'input/_includes/show.njk': '{{ title }}|{{ content | safe }}' }, {}, (config) => {

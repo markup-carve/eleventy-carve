@@ -222,7 +222,7 @@ function templateReader(eleventyConfig) {
     let page = pages.get(inputPath)
     if (page?.raw !== raw) {
       const frontmatter = documentFrontmatter(parse(raw).children)
-      page = { raw, frontmatter, body: frontmatter?.pos ? afterLine(raw, frontmatter.pos.endLine) : raw }
+      page = { raw, frontmatter, virtual: Boolean(virtual), body: frontmatter?.pos ? afterLine(raw, frontmatter.pos.endLine) : raw }
       pages.set(inputPath, page)
     }
     return page
@@ -238,8 +238,10 @@ function templateReader(eleventyConfig) {
 function templateSource(inputContent, inputPath, readTemplate) {
   if (typeof inputContent !== 'string' || !inputPath) return inputContent
   try {
-    const { raw, body } = readTemplate(inputPath)
-    return inputContent === body ? raw : inputContent
+    const { raw, body, virtual, content = body } = readTemplate(inputPath)
+    // Eleventy hands over a virtual template whole, before the excerpt is cut.
+    const given = virtual && inputContent === raw ? content : inputContent
+    return given === body ? raw : given
   } catch {
     return inputContent
   }
@@ -289,9 +291,13 @@ export default function carvePlugin(eleventyConfig, options = {}) {
 
   const readTemplate = templateReader(eleventyConfig)
   const readPage = (inputPath) => {
-    const { frontmatter, body } = readTemplate(inputPath)
-    return applyExcerpt(body, parseFrontmatter(frontmatter), eleventyConfig.frontMatterParsingOptions)
+    const page = readTemplate(inputPath)
+    const result = applyExcerpt(page.body, parseFrontmatter(page.frontmatter), { ...eleventyConfig.frontMatterParsingOptions, filePath: inputPath })
+    page.content = result.content
+    return result
   }
+  // Eleventy asks for the content, then for the data; an excerpt function runs once for both.
+  const pendingData = new Map()
 
   eleventyConfig.addExtension(formats, {
     // Keeps Eleventy's compile cache on.
@@ -301,10 +307,18 @@ export default function carvePlugin(eleventyConfig, options = {}) {
     // name it does not know. With this flag Eleventy asks
     // `getInstanceFromInputPath` for the content and skips gray-matter.
     useJavaScriptImport: true,
-    getInstanceFromInputPath: (inputPath) => readPage(inputPath).content,
+    getInstanceFromInputPath(inputPath) {
+      const { content, data } = readPage(inputPath)
+      pendingData.set(inputPath, data)
+      return content
+    },
 
     // Eleventy merges this into the data cascade (`title`, `layout`, `permalink`, `tags`, ...).
-    getData: async (inputPath) => readPage(inputPath).data,
+    async getData(inputPath) {
+      const data = pendingData.get(inputPath) ?? readPage(inputPath).data
+      pendingData.delete(inputPath)
+      return data
+    },
 
     compile: function (inputContent, inputPath) {
       const source = templateSource(inputContent, inputPath, readTemplate)

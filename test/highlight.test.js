@@ -126,7 +126,7 @@ describe('Shiki highlighting', () => {
   })
 
   it('keeps the attributes the engine wrote on its own pre', async () => {
-    const source = '```js "demo" [copy] {#ex title="a \\" & <b>" data-language=demo style="color:red" onclick="x()" hidden}\nx\n```\n\n[see](#ex)\n'
+    const source = '```js "demo" [copy] {#ex title="a\'s \\" & <b>" data-language=demo style="color:red" onclick="x()" hidden}\nx\n```\n\n[see](#ex)\n'
     const carveOptions = { idPrefix: 'p-', sourceLines: true, roundtrip: true }
     const collector = codeCollector(await createCarveHighlighter())
     const html = await collector.apply(createCarveRenderer({ carveOptions })(source, undefined, collector))
@@ -137,7 +137,7 @@ describe('Shiki highlighting', () => {
     expect(pre).toContain('data-carve-label="copy"')
     expect(pre.match(/data-language=/g)).toHaveLength(1)
     expect(pre).toContain('data-language="demo"')
-    expect(pre).toContain(' title="a &#x22; &#x26; <b>"')
+    expect(pre).toContain(' title="a&#x27;s &#x22; &#x26; <b>"')
     expect(pre).toMatch(/ hidden[ >]/)
     expect(pre).toMatch(/style="background-color:#24292e;color:#e1e4e8;color:red"/)
     expect(pre).not.toContain('onclick')

@@ -1,7 +1,7 @@
 /**
  * Eleventy's `excerpt` front matter option for a template that bypasses
  * gray-matter. Mirrors gray-matter's lookup and the separator removal in
- * Eleventy's TemplateContent.
+ * Eleventy's TemplateContent. Adds the excerpt to `data`.
  *
  * @returns {{ content: string, data: object }}
  */
@@ -13,7 +13,7 @@ export function applyExcerpt(content, data, options = {}) {
   } else {
     const separator = typeof options.excerpt === 'string'
       ? options.excerpt
-      : data.excerpt_separator || options.excerpt_separator || '---'
+      : data.excerpt_separator || options.excerpt_separator || [options.delims || options.delimiters || '---'].flat()[0]
     const end = content.indexOf(separator)
     if (end !== -1) file.excerpt = content.slice(0, end)
   }
@@ -25,11 +25,17 @@ export function applyExcerpt(content, data, options = {}) {
     const newline = /^\r?\n/.exec(rest)?.[0]
     file.content = newline ? `${file.excerpt.trim()}\n${rest.slice(newline.length)}` : file.excerpt + rest
   }
-  const keys = (options.excerpt_alias || 'page.excerpt').split('.')
+  setPath(data, options.excerpt_alias || 'page.excerpt', file.excerpt)
+  return { content: file.content, data }
+}
+
+/** Assign like lodash `set`, which Eleventy uses for the alias: `a.b` and `a[0].b`. */
+function setPath(target, alias, value) {
+  const keys = alias.match(/[^.[\]"']+/g)
   const last = keys.pop()
-  const result = { ...data }
-  let target = result
-  for (const key of keys) target = target[key] = { ...target[key] }
-  target[last] = file.excerpt
-  return { content: file.content, data: result }
+  keys.forEach((key, i) => {
+    if (target[key] === null || typeof target[key] !== 'object') target[key] = /^\d+$/.test(keys[i + 1] ?? last) ? [] : {}
+    target = target[key]
+  })
+  target[last] = value
 }

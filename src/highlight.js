@@ -76,7 +76,7 @@ export async function createCarveHighlighter(options = {}) {
   }
 }
 
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"' }
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 
 /**
  * The attributes the engine wrote on its own `<pre>`. They went through the ID
@@ -85,7 +85,7 @@ const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"' }
 function preAttributesOf(html = '') {
   const tag = /^<pre((?: [^\s="<>]+="[^"]*")*)>/.exec(html)?.[1] ?? ''
   return new Map([...tag.matchAll(/ ([^\s="<>]+)="([^"]*)"/g)].map(([, name, value]) => [
-    name.toLowerCase(), value.replace(/&(amp|lt|gt|quot);/g, (_, entity) => ENTITIES[entity]),
+    name.toLowerCase(), value.replace(/&(amp|lt|gt|quot|apos);/g, (_, entity) => ENTITIES[entity]),
   ]))
 }
 
