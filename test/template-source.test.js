@@ -138,6 +138,15 @@ describe('frontmatter', () => {
     expect(await page('--- My diary\n', { templateFormats: 'crv' })).toBe('|||<p>— My diary</p>')
   })
 
+  it('uses an engine that a later configuration listener registers', async () => {
+    const html = await page('---my format\nx\n---\nBody\n', {}, (config) => {
+      config.on('eleventy.beforeConfig', () => config.on('eleventy.config', (merged) => {
+        merged.getConfig().frontMatterParsingOptions.engines['my format'] = () => ({ title: 'T' })
+      }))
+    })
+    expect(html).toBe('T|||<p>Body</p>')
+  })
+
   it("leaves a site's own parser for a format name in place", async () => {
     const { pages } = await build({ 'page.njk': '---JSON\nx\n---\n{{ title }}' }, {}, parsing({ parsers: { JSON: () => ({ title: 'Own' }) } }))
     expect(pages['page.njk'].content).toBe('Own')

@@ -348,7 +348,9 @@ function adaptGrayMatter(options, isCarve, readTemplate) {
         return delimiters
       }
       const name = /^\uFEFF?---(?!-)(.*)/.exec(source)?.[1].trim()
-      if (!name || Object.hasOwn(registered, name) || Object.hasOwn(registered, GRAY_MATTER_ALIASES[name.toLowerCase()])) return delimiters
+      const engines = { ...this.parsers, ...this.engines }
+      const hasEngine = (key) => Object.hasOwn(engines, key) && engines[key] !== added[key]
+      if (!name || hasEngine(name) || hasEngine(GRAY_MATTER_ALIASES[name.toLowerCase()])) return delimiters
       return documentFrontmatter(parse(source).children) ? delimiters : [NO_DELIMITER]
     },
     set(value) { delimiters = value },
