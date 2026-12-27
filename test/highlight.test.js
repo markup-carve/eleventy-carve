@@ -125,6 +125,44 @@ describe('Shiki highlighting', () => {
     expect(html).toContain('data-language="mylang"')
   })
 
+  it('keeps the attributes the engine wrote on its own pre', async () => {
+    const source = '```js "demo" [copy] {#ex title="a \\" & <b>" data-language=demo style="color:red" onclick="x()" hidden}\nx\n```\n\n[see](#ex)\n'
+    const carveOptions = { idPrefix: 'p-', sourceLines: true, roundtrip: true }
+    const collector = codeCollector(await createCarveHighlighter())
+    const html = await collector.apply(createCarveRenderer({ carveOptions })(source, undefined, collector))
+    const pre = html.slice(0, html.indexOf('><code>') + 1)
+    expect(html).toContain('href="#p-ex"')
+    expect(pre).toContain(' id="p-ex"')
+    expect(pre).toContain('data-source-line="1"')
+    expect(pre).toContain('data-carve-label="copy"')
+    expect(pre.match(/data-language=/g)).toHaveLength(1)
+    expect(pre).toContain('data-language="demo"')
+    expect(pre).toContain(' title="a &#x22; &#x26; <b>"')
+    expect(pre).toMatch(/ hidden[ >]/)
+    expect(pre).toMatch(/style="background-color:#24292e;color:#e1e4e8;color:red"/)
+    expect(pre).not.toContain('onclick')
+  })
+
+  it('treats names of Object.prototype members as unknown languages', async () => {
+    for (const options of [{}, { langAlias: { mylang: 'js' } }]) {
+      expect(await render('```constructor\nx\n```\n', options)).toBe('<pre><code class="language-constructor">x\n</code></pre>')
+    }
+  })
+
+  it('replaces the markers of all fences in one pass', async () => {
+    const collector = codeCollector({ accepts: () => true, highlight: async (block) => `[${block.code}$&]` })
+    const markers = ['a', 'b'].map((value) => collector.codeBlockRenderer({ syntax: 'js', value }, '<pre></pre>'))
+    let passes = 0
+    const html = { replace: (...args) => { passes++; return `${markers[1]} ${markers[0]}`.replace(...args) } }
+    expect(await collector.apply(html)).toBe('[b$&] [a$&]')
+    expect(passes).toBe(1)
+  })
+
+  it('merges unordered and overlapping line ranges', async () => {
+    const html = await render('{data-highlight="5,2-3,3-4,2"}\n```js\na\nb\nc\nd\ne\nf\n```\n')
+    expect([...html.matchAll(/class="line( highlighted-line)?"/g)].map((match) => Boolean(match[1]))).toEqual([false, true, true, true, true, false])
+  })
+
   it('is off unless asked and reuses one highlighter per options object', async () => {
     expect(highlighterFor(undefined)).toBeUndefined()
     const options = { theme: 'nord' }
