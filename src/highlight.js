@@ -52,10 +52,11 @@ export async function createCarveHighlighter(options = {}) {
           const attributes = preAttributesOf(block.defaultHtml)
           for (const [name, value] of attributes) {
             if (name === 'class') this.addClassToHast(node, value)
-            else node.properties[name] = value
+            else if (name !== 'data-language') node.properties[name] = value
           }
           if (block.header !== undefined) node.properties.title = block.header
-          if (!attributes.has('data-language')) node.properties['data-language'] = block.lang
+          // One property name, also for a transformer that set it.
+          node.properties.dataLanguage = attributes.get('data-language') ?? block.lang
         },
       }
       return highlighter.codeToHtml(block.code.replace(/\n$/, ''), {
@@ -84,7 +85,7 @@ const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 function preAttributesOf(html = '') {
   const tag = /^<pre((?: [^\s="<>]+="[^"]*")*)>/.exec(html)?.[1] ?? ''
   return new Map([...tag.matchAll(/ ([^\s="<>]+)="([^"]*)"/g)].map(([, name, value]) => [
-    name.toLowerCase(), value.replace(/&(amp|lt|gt|quot|apos);/g, (_, entity) => ENTITIES[entity]),
+    name, value.replace(/&(amp|lt|gt|quot|apos);/g, (_, entity) => ENTITIES[entity]),
   ]))
 }
 

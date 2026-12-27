@@ -119,7 +119,7 @@ Install the optional Shiki and Carve grammar peer dependencies:
 npm install shiki @markup-carve/carve-grammars
 ```
 
-Then set `highlight: true` or pass Shiki options such as `theme`, `themes`, `langs`, `langAlias`, and `transformers`. The plugin registers a provisional 0.2 fence extension for each supported language in the template and renders its HTML with Shiki. Fences without a language or a supported grammar keep the engine's plain code block. Fence IDs, classes, attributes, and titles are carried to the highlighted element, as the engine writes them on its own code block.
+Then set `highlight: true` or pass Shiki options such as `theme`, `themes`, `langs`, `langAlias`, and `transformers`. The plugin registers a provisional 0.2 fence extension for each supported language in the template and renders its HTML with Shiki. Fences without a language or a supported grammar keep the engine's plain code block. Fence IDs (with `idPrefix`), classes, titles, and the attributes the engine permits are carried to the highlighted element.
 
 ```js
 config.addPlugin(carvePlugin, {
