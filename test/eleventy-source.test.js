@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
+import { applyExcerpt } from '../src/excerpt.js'
 import carvePlugin from '../src/index.js'
 
 const eleventyEntry = new URL('../example/node_modules/@11ty/eleventy/src/Eleventy.js', import.meta.url)
@@ -113,6 +114,28 @@ describe('the excerpt option', () => {
       config.addTemplate('virtual.crv', '---\nlayout: show.njk\n---\nIntro.\n@@@\n\nRest.\n')
     })
     expect(page.content).toBe('[Intro.\n]<p>Intro.</p>\n<p>Rest.</p>')
+  })
+})
+
+describe('a template with an excerpt', () => {
+  const source = '---\ntitle: T\n---\n---\nHello\n---\n@@@\nRest\n'
+  const configure = (config) => config.setFrontMatterParsingOptions({ excerpt: true, excerpt_separator: '@@@' })
+
+  it.each([
+    ['a file', { 'input/a.crv': source }, configure],
+    ['a virtual template', {}, (config) => { configure(config); config.addTemplate('a.crv', source) }],
+  ])('keeps a body that opens like frontmatter: %s', async (_, files, setup) => {
+    const { page } = await build(files, {}, setup)
+    expect(page.content).toContain('Hello')
+    expect(page.content).toContain('Rest')
+  })
+
+  it.each([
+    ["meta['intro.short']", { meta: { 'intro.short': 'I' } }],
+    ["editor's.intro", { "editor's": { intro: 'I' } }],
+    ['custom[0].intro', { custom: [{ intro: 'I' }] }],
+  ])('writes the alias %s like lodash', (excerpt_alias, data) => {
+    expect(applyExcerpt('I@@@R', {}, { excerpt: true, excerpt_separator: '@@@', excerpt_alias }).data).toEqual(data)
   })
 })
 

@@ -222,7 +222,7 @@ function templateReader(eleventyConfig) {
     let page = pages.get(inputPath)
     if (page?.raw !== raw) {
       const frontmatter = documentFrontmatter(parse(raw).children)
-      page = { raw, frontmatter, virtual: Boolean(virtual), body: frontmatter?.pos ? afterLine(raw, frontmatter.pos.endLine) : raw }
+      page = { raw, frontmatter, body: frontmatter?.pos ? afterLine(raw, frontmatter.pos.endLine) : raw }
       pages.set(inputPath, page)
     }
     return page
@@ -232,16 +232,17 @@ function templateReader(eleventyConfig) {
 /**
  * Eleventy hands `compile` the page body. Carve must parse the whole file:
  * otherwise a body starting with `---` is read as frontmatter, and positions
- * shift by the frontmatter's lines. Only the exact body is swapped; `compile`
+ * shift by the frontmatter's lines. Only the exact body gets it back; `compile`
  * also receives other strings for the same path, such as `eleventyComputed` values.
  */
 function templateSource(inputContent, inputPath, readTemplate) {
   if (typeof inputContent !== 'string' || !inputPath) return inputContent
   try {
-    const { raw, body, virtual, content = body } = readTemplate(inputPath)
-    // Eleventy hands over a virtual template whole, before the excerpt is cut.
-    const given = virtual && inputContent === raw ? content : inputContent
-    return given === body ? raw : given
+    // `content` is the body after the excerpt separator was cut.
+    const { raw, body, content = body } = readTemplate(inputPath)
+    // Eleventy hands over a virtual template whole.
+    if (inputContent !== content && inputContent !== raw) return inputContent
+    return raw.slice(0, raw.length - body.length) + content
   } catch {
     return inputContent
   }

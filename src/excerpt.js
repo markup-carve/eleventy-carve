@@ -29,9 +29,10 @@ export function applyExcerpt(content, data, options = {}) {
   return { content: file.content, data }
 }
 
-/** Assign like lodash `set`, which Eleventy uses for the alias: `a.b` and `a[0].b`. */
+/** Assign like lodash `set`, which Eleventy uses for the alias: `a.b`, `a[0].b` and `a['b.c']`. */
 function setPath(target, alias, value) {
-  const keys = alias.match(/[^.[\]"']+/g)
+  const keys = alias in target ? [alias] : [...alias.matchAll(/[^.[\]]+|\[(?:(-?\d+)|(["'])((?:(?!\2)[^\\]|\\.)*?)\2)\]/g)]
+    .map(([key, index, quote, name]) => quote ? name.replace(/\\(.)/g, '$1') : index ?? key)
   const last = keys.pop()
   keys.forEach((key, i) => {
     if (target[key] === null || typeof target[key] !== 'object') target[key] = /^\d+$/.test(keys[i + 1] ?? last) ? [] : {}
