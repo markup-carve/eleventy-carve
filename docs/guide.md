@@ -67,7 +67,7 @@ The 0.2 extension contract is provisional. Trusted renderers must apply the host
 
 ## Includes and watch targets
 
-`{{ chapter.crv }}` resolves relative to the template. The default containment root is the template directory. Set an absolute `includeRoot` to share files across directories. A successfully read include is added to Eleventy's watch targets. `includes: false` leaves the directive unexpanded. A custom 0.2 include resolver can be passed as `carveOptions.includes`; the engine controls its depth and byte limits.
+`{{ chapter.crv }}` resolves relative to the template. The default containment root is the template directory. Set an absolute `includeRoot` to share files across directories. With `includeRoot` set, Eleventy watches that directory except the output directory, so a change to any file below it starts a rebuild in watch mode. If a build writes other files there, exclude them with `config.watchIgnores.add()`, or each build starts the next one. An incremental build renders a page again when a file it includes changes. An included file that is neither a template nor below `includeRoot`, such as a code sample next to the page, needs its own `config.addWatchTarget()`. `includes: false` leaves the directive unexpanded. A custom 0.2 include resolver can be passed as `carveOptions.includes`; the engine controls its depth and byte limits.
 
 `{{ shared.crv @region:intro }}` splices only the lines between `%% #region intro` and `%% #endregion`. A missing region is reported through `onWarning` with the rule `include-region-invalid`.
 
