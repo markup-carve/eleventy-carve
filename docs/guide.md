@@ -143,7 +143,7 @@ Without `wikilinks`, a `:wiki[Page]` target renders as its plain text.
 
 ## Frontmatter
 
-A leading `---` block is YAML; `---toml` and `---json` select the other formats. The plugin reads the 0.2 `frontmatter` tree child and deserializes its `value` for Eleventy. It also registers matching gray-matter engines so Eleventy's own frontmatter pass does not reject an explicit format token.
+A leading `---` block is YAML; `---toml` and `---json` select the other formats, in any letter case. The plugin reads the 0.2 `frontmatter` tree child and deserializes its `value` for Eleventy. It also registers matching gray-matter engines so Eleventy's own frontmatter pass does not reject an explicit format token. A page that opens with text after the dashes, such as `--- My diary`, has no frontmatter and renders as written.
 
 > [!NOTE]
 > The gray-matter engines are registered with `setFrontMatterParsingOptions`, a global Eleventy setting. If your project already uses custom frontmatter engines, merge them rather than letting the plugin overwrite yours.

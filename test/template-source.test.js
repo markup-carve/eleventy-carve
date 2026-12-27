@@ -82,3 +82,90 @@ describe('a virtual template', () => {
     expect(warnings.map((warning) => warning.code)).toContain('include-not-found')
   })
 })
+
+describe('frontmatter', () => {
+  const show = { '_includes/show.njk': '{{ title }}|{{ page.excerpt }}|{{ summary | safe }}|{{ content | safe }}', 'input.json': '{"layout":"show.njk"}' }
+  const parsing = (options) => (config) => config.setFrontMatterParsingOptions(options)
+  const page = async (source, options, configure, files = {}) => {
+    const { pages } = await build({ ...show, ...files, 'page.crv': source }, options, configure)
+    return pages['page.crv'].content
+  }
+
+  it.each([
+    ['--- My diary\n', '<p>— My diary</p>'],
+    ['--- My diary\r\n\r\nHello\r\n', '<p>— My diary</p>\n<p>Hello</p>'],
+    ['--- My diary\n\nHello\n---\nMore\n', '<p>— My diary</p>\n<p>Hello\n—\nMore</p>'],
+  ])('leaves an opening paragraph in the page: %j', async (source, html) => {
+    expect(await page(source)).toBe(`|||${html}`)
+  })
+
+  it.each([
+    ['text', (text) => text],
+    ['a promise', (text) => Promise.resolve(text)],
+  ])('leaves an opening paragraph of a virtual template given as %s in the page', async (_, content) => {
+    const { pages } = await build({}, {}, (config) => config.addTemplate('virtual.crv', content('--- My diary\n\nHello\n')))
+    expect(pages['virtual.crv'].content).toBe('<p>— My diary</p>\n<p>Hello</p>')
+  })
+
+  it.each(['---JSON\n{"title":"Yes"}', '---Toml\ntitle = "Yes"', '---YAML\ntitle: "Yes"'])('reads a format name in any case: %j', async (block) => {
+    expect(await page(`${block}\n---\nBody\n`)).toBe('Yes|||<p>Body</p>')
+  })
+
+  it.each(['\n', '\r\n'])('keeps lines and metadata with spaces after the closing delimiter before %j', async (eol) => {
+    const html = await page(['---', 'title: X', '--- \t', '= Hello', ''].join(eol), { carveOptions: { sourceLines: true, roundtrip: true } })
+    expect(html).toContain('data-source-line="4"')
+    expect(html).toContain('<template')
+  })
+
+  it('waits for promised content that the build settles', async () => {
+    let settle
+    const { pages } = await build({}, {}, (config) => {
+      config.addTemplate('virtual.crv', new Promise((resolve) => { settle = resolve }))
+      config.on('eleventy.before', () => settle('--- My diary\n'))
+    })
+    expect(pages['virtual.crv'].content).toBe('<p>— My diary</p>')
+  })
+
+  it('keeps an opening line that only resembles a format name', async () => {
+    expect(await page('---  JSON\n{"title":1}\n---\nHello\n')).toMatch(/^\|\|\|<p>—\s+JSON\n[^]*Hello<\/p>$/)
+  })
+
+  it('keeps the metadata of a block without a closing delimiter', async () => {
+    expect(await page('---\ntitle: T-  \n', { carveOptions: { roundtrip: true } })).toContain('<template')
+  })
+
+  it('accepts a single template format', async () => {
+    expect(await page('--- My diary\n', { templateFormats: 'crv' })).toBe('|||<p>— My diary</p>')
+  })
+
+  it('uses an engine that a later configuration listener registers', async () => {
+    const html = await page('---my format\nx\n---\nBody\n', {}, (config) => {
+      config.on('eleventy.beforeConfig', () => config.on('eleventy.config', (merged) => {
+        merged.getConfig().frontMatterParsingOptions.engines['my format'] = () => ({ title: 'T' })
+      }))
+    })
+    expect(html).toBe('T|||<p>Body</p>')
+  })
+
+  it("leaves a site's own parser for a format name in place", async () => {
+    const { pages } = await build({ 'page.njk': '---JSON\nx\n---\n{{ title }}' }, {}, parsing({ parsers: { JSON: () => ({ title: 'Own' }) } }))
+    expect(pages['page.njk'].content).toBe('Own')
+  })
+
+  // What gray-matter does for Eleventy stays as it is.
+  it.each([
+    ['custom delimiters', { delimiters: '+++' }, '+++\ntitle: T\n+++\nBody\n', 'T|||<p>Body</p>'],
+    ['the engine names gray-matter knows in any case', {}, '---  YML\ntitle: T\n---\nBody\n', 'T|||<p>Body</p>'],
+    ['a delimiter pair', { delimiters: ['<!--', '-->'] }, '<!--\ntitle: T\n-->\nBody\n', 'T|||<p>Body</p>'],
+    ['an engine with a name of two words', { engines: { 'my format': () => ({ title: 'T' }) } }, '---my format\nx\n---\nBody\n', 'T|||<p>Body</p>'],
+    ['an excerpt separator', { excerpt: true, excerpt_separator: '@@@' }, '---\ntitle: T\n---\nIntro\n@@@\nRest\n', 'T|Intro\n||<p>Intro\nRest</p>'],
+    ['an excerpt function that supplies the body', { excerpt: (file) => { file.content ||= 'Default' } }, '---\ntitle: T\n---', 'T|||<p>Default</p>'],
+  ])('supports %s', async (_, options, source, html) => {
+    expect(await page(source, {}, parsing(options))).toBe(html)
+  })
+
+  it('keeps the separator in a computed string equal to the file', async () => {
+    const html = await page('Intro---Rest', {}, parsing({ excerpt: true }), { 'input.json': '{"layout":"show.njk","eleventyComputed":{"summary":"Intro---Rest"}}' })
+    expect(html).toBe('|Intro|<p>Intro—Rest</p>|<p>IntroRest</p>')
+  })
+})

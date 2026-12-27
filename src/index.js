@@ -248,7 +248,11 @@ function templateSource(inputContent, inputPath, readTemplate) {
   }
   if (inputContent === raw) return raw
   const endLine = documentFrontmatter(parse(raw).children)?.pos?.endLine
-  return endLine !== undefined && inputContent === afterLine(raw, endLine) ? raw : inputContent
+  if (endLine === undefined) return inputContent
+  const body = afterLine(raw, endLine)
+  // Gray-matter leaves spaces after the closing delimiter at the start of the body.
+  const trailing = /[\r\n]---([ \t]+(?:\r\n|\r|\n)?)$/.exec(raw.slice(0, raw.length - body.length))?.[1] ?? ''
+  return inputContent === trailing + body ? raw : inputContent
 }
 
 function afterLine(text, line) {
@@ -294,6 +298,65 @@ function watchIncludeRoot(eleventyConfig, includeRoot) {
   eleventyConfig.addWatchTarget(eleventyPath(includeRoot))
 }
 
+/** Every upper and lower case spelling of `name`. */
+function spellings(name) {
+  return [...name].reduce((words, letter) => words.flatMap((word) => [word + letter, word + letter.toUpperCase()]), [''])
+}
+
+/** Matches no text, so gray-matter leaves the source whole. */
+const NO_DELIMITER = '\0carve\0'
+
+/** The engine names gray-matter itself accepts in any case. */
+const GRAY_MATTER_ALIASES = {
+  js: 'javascript', javascript: 'javascript', yaml: 'yaml', yml: 'yaml', coffee: 'coffee', coffeescript: 'coffee', cson: 'coffee',
+}
+
+const FRONTMATTER_ENGINES = {
+  toml: (input) => toml.parse(input),
+  json: (input) => (input.trim() === '' ? {} : JSON.parse(input)),
+  yaml: (input) => yaml.load(input),
+}
+
+/**
+ * Let Carve decide whether a page opens with frontmatter. Gray-matter reads any
+ * leading `---` as frontmatter and the rest of that line as an engine name, so
+ * `---JSON` and a page that opens with `--- My diary` stop the build. Eleventy
+ * sets `filePath` on its merged options right before each file, so a getter can
+ * switch the delimiter off for such a page and leave every other option and
+ * file to gray-matter.
+ */
+function adaptGrayMatter(options, isCarve, readTemplate) {
+  // Eleventy can announce the same configuration again.
+  if (!options || Object.getOwnPropertyDescriptor(options, 'delimiters')?.get) return
+  const registered = { ...options.parsers, ...options.engines }
+  const added = {}
+  for (const name of ['toml', 'json']) {
+    for (const spelling of spellings(name)) if (!Object.hasOwn(registered, spelling)) added[spelling] = FRONTMATTER_ENGINES[name]
+  }
+  options.engines = { ...options.engines, ...added }
+  let delimiters = options.delimiters
+  Object.defineProperty(options, 'delimiters', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      const standard = String(this.delims ?? delimiters ?? '---') === '---'
+      if (!standard || !isCarve(this.filePath)) return delimiters
+      let source
+      try {
+        source = readTemplate(this.filePath)
+      } catch {
+        return delimiters
+      }
+      const name = /^\uFEFF?---(?!-)(.*)/.exec(source)?.[1].trim()
+      const engines = { ...this.parsers, ...this.engines }
+      const hasEngine = (key) => Object.hasOwn(engines, key) && engines[key] !== added[key]
+      if (!name || hasEngine(name) || hasEngine(GRAY_MATTER_ALIASES[name.toLowerCase()])) return delimiters
+      return documentFrontmatter(parse(source).children) ? delimiters : [NO_DELIMITER]
+    },
+    set(value) { delimiters = value },
+  })
+}
+
 /**
  * Eleventy plugin entry point.
  *
@@ -304,29 +367,26 @@ function watchIncludeRoot(eleventyConfig, includeRoot) {
  * @param {object} [options.carveOptions] - Carve 0.2 render options
  */
 export default function carvePlugin(eleventyConfig, options = {}) {
-  const formats = options.templateFormats ?? ['crv']
+  const formats = [options.templateFormats ?? 'crv'].flat()
 
-  // Eleventy still runs gray-matter over the raw file before our extension's
-  // compile step ever sees it. Carve's frontmatter syntax allows explicit
-  // format tokens (`---toml`, `---json`) that gray-matter would otherwise
-  // reject ("engine X is not registered"). Register matching engines so
-  // gray-matter can deserialize (and, importantly, NOT throw) on every Carve
-  // frontmatter flavor. Our own `getData` hook below is what actually feeds the
-  // data cascade — keeping Carve the single source of truth — but gray-matter
-  // must succeed first or Eleventy aborts the build.
-  eleventyConfig.setFrontMatterParsingOptions({
-    engines: {
-      toml: (input) => toml.parse(input),
-      json: (input) => (input.trim() === '' ? {} : JSON.parse(input)),
-      yaml: (input) => yaml.load(input),
-    },
-  })
+  // Eleventy runs gray-matter over the raw file before `compile` sees it, and
+  // gray-matter throws on a format name without an engine. `getData` below is
+  // what feeds Carve frontmatter into the data cascade.
+  eleventyConfig.setFrontMatterParsingOptions({ engines: FRONTMATTER_ENGINES })
 
   eleventyConfig.addTemplateFormats(formats)
 
   if (options.includeRoot && path.isAbsolute(options.includeRoot) && (options.includes ?? true)) watchIncludeRoot(eleventyConfig, options.includeRoot)
 
   const templates = templateReader(eleventyConfig)
+  const isCarve = (file) => typeof file === 'string' && formats.some((format) => file.endsWith(`.${format}`))
+  eleventyConfig.on('eleventy.config', (config) => {
+    adaptGrayMatter(config.getConfig().frontMatterParsingOptions, isCarve, templates.read)
+    // The getter cannot wait for promised content, so the promise is followed
+    // from here on. The build may settle it later, and Eleventy reports a rejection.
+    const { input = '.' } = eleventyConfig.directories ?? {}
+    for (const file of Object.keys(eleventyConfig.virtualTemplates ?? {}).filter(isCarve)) templates.load(path.join(input, file)).catch(() => {})
+  })
 
   eleventyConfig.addExtension(formats, {
     // Carve handles its own frontmatter fence; tell Eleventy not to also run
