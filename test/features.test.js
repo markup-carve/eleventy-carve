@@ -65,6 +65,15 @@ describe('lint', () => {
     expect(warnings.some((w) => w.code === 'platform-issue-reference')).toBe(true)
   })
 
+  it('checks fragment links against the configured heading IDs', () => {
+    const lower = collecting({ lint: true, carveOptions: { headingIds: 'lower' } })
+    expect(lower.render('= A\n\n[ref](#a)\n')).toContain('id="a"')
+    expect(lower.warnings).toEqual([])
+    const off = collecting({ lint: true, carveOptions: { headingIds: 'off' } })
+    off.render('= A\n\n[ref](#A)\n')
+    expect(off.warnings.map((w) => w.code)).toEqual(['broken-fragment-link'])
+  })
+
   it('names the included file a finding comes from', () => {
     const root = site({ 'part.crv': 'See [x](#gone).\n' })
     const { render, warnings } = collecting({ lint: true }, join(root, 'page.crv'))
@@ -75,7 +84,7 @@ describe('lint', () => {
   })
 })
 
-// U-408, C2-X-057: the 0.1 `[[Page]]` spelling is `:wiki[Page]` in 0.2; the cases below use it.
+// U-423, C2-X-057: the 0.1 `[[Page]]` spelling is `:wiki[Page]` in 0.2; the cases below use it.
 describe('wiki links', () => {
   const all = [
     { url: '/', fileSlug: 'index', filePathStem: '/index', data: { title: 'Home' } },
@@ -124,6 +133,18 @@ describe('wiki links', () => {
     const html = createCarveRenderer({ wikilinks: { resolve, cssClass: 'wiki x', newWindow: true } })(':wiki[Tigers] :wiki[Home]', data)
     expect(html).toContain('href="https://example.org/tigers" class="wiki x" data-wikilink="Tigers" target="_blank" rel="noopener"')
     expect(html).toContain('href="/"')
+  })
+
+  it('match page names in any script', () => {
+    const { render, warnings } = collecting({ wikilinks: true })
+    const pages = [
+      { url: '/tokyo/', filePathStem: '/東京', data: { title: '東京' } },
+      { url: '/caf/', filePathStem: '/caf', data: {} },
+      { url: '/coffee/', filePathStem: '/coffee', data: { title: 'Cafe\u0301' } },
+    ]
+    const html = render(':wiki[東京] :wiki[Café]', { collections: { all: pages } })
+    expect([...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1])).toEqual(['/tokyo/', '/coffee/'])
+    expect(warnings).toEqual([])
   })
 
   it('use the carve-js slug without collections', () => {

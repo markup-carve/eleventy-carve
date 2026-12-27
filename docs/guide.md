@@ -53,11 +53,13 @@ The engine's `headingIds` choices include `off`, `keep-case`, `lower`, `ascii`, 
 Pass 0.2 extension definitions through `extensions` and trusted renderer functions through `carveOptions.renderers`. The 0.1 `CarveExtension` objects and helper factories are not accepted by the 0.2 entry. For example, the engine's standard tabs registration is:
 
 ```js
-import { tabsExtensions, tabsRenderer } from '@markup-carve/carve'
+import { tabs } from '@markup-carve/carve/extensions'
+
+const bundle = tabs()
 
 config.addPlugin(carvePlugin, {
-  extensions: tabsExtensions,
-  carveOptions: { renderers: { 'carve.tabs': tabsRenderer } },
+  extensions: bundle.extensions,
+  carveOptions: { renderers: bundle.renderers },
 })
 ```
 
@@ -65,7 +67,9 @@ The 0.2 extension contract is provisional. Trusted renderers must apply the host
 
 ## Includes and watch targets
 
-`{{ chapter.crv }}` resolves relative to the template. The default containment root is the template directory. Set an absolute `includeRoot` to share files across directories. A successfully read include is added to Eleventy's watch targets. `includes: false` leaves the directive unexpanded. A custom 0.2 include resolver can be passed as `carveOptions.includes`; the engine controls its depth and byte limits.
+`{{ chapter.crv }}` resolves relative to the template. The default containment root is the template directory. Set an absolute `includeRoot` to share files across directories. In an incremental build, a changed include re-renders the pages that include it. `includes: false` leaves the directive unexpanded. A custom 0.2 include resolver can be passed as `carveOptions.includes`; the engine controls its depth and byte limits.
+
+Eleventy fixes its list of watched files before the first render, so `--watch` and `--serve` see a change to an included file in two cases: the file is itself a template in the input directory, or it lies under a configured `includeRoot`. With `includeRoot` set, a change to any file below it starts a rebuild. For other files, such as a code sample next to a template, set `includeRoot` or call `config.addWatchTarget()` in your configuration.
 
 `{{ shared.crv @region:intro }}` splices only the lines between `%% #region intro` and `%% #endregion`. A missing region is reported through `onWarning` with the rule `include-region-invalid`.
 
@@ -117,7 +121,7 @@ Install the optional Shiki and Carve grammar peer dependencies:
 npm install shiki @markup-carve/carve-grammars
 ```
 
-Then set `highlight: true` or pass Shiki options such as `theme`, `themes`, `langs`, `langAlias`, and `transformers`. The plugin registers a provisional 0.2 fence extension for each supported language in the template and renders its HTML with Shiki. Fences without a language or a supported grammar keep the engine's plain code block. Fence IDs, classes, attributes, and titles are carried to the highlighted element.
+Then set `highlight: true` or pass Shiki options such as `theme`, `themes`, `langs`, `langAlias`, and `transformers`. The plugin registers a provisional 0.2 fence extension for each supported language in the template and renders its HTML with Shiki. Fences without a language or a supported grammar keep the engine's plain code block. The highlighted `<pre>` carries the attributes the engine writes on its own code block: the ID with its `idPrefix`, classes, the title, and other permitted attributes.
 
 ```js
 config.addPlugin(carvePlugin, {
@@ -129,9 +133,9 @@ Load the Carve grammar stylesheet, `@markup-carve/carve-grammars/shiki/carve.css
 
 ## Wiki links
 
-`wikilinks` registers the engine's standard `wiki` matcher, so `:wiki[Page]`, `:wiki[Page|label]`, `:wiki[Page#anchor]` and `:wiki[docs/page]` become links (C2-X-057). The 0.1 `[[Page]]` spelling is not Carve 0.2 syntax: the upgrade tool reports it (U-408) and a target written as `:wiki[Page]` replaces it.
+`wikilinks` registers the engine's standard `wiki` matcher, so `:wiki[Page]`, `:wiki[Page|label]`, `:wiki[Page#anchor]` and `:wiki[docs/page]` become links (C2-X-057). The 0.1 `[[Page]]` spelling is not Carve 0.2 syntax: the upgrade tool reports it (U-423) and a target written as `:wiki[Page]` replaces it.
 
-A target resolves against `collections.all`, or the collection named in `collection`: first by path stem, then by file slug, then by page title. A folder-qualified target only matches a path stem. A missing or ambiguous target sends a `wikilink-unresolved` or `wikilink-ambiguous` warning to `onWarning` and falls back to the engine's slug. A `resolve(page, data)` function runs first and wins when it returns a string. `cssClass` (default `wikilink`) and `newWindow` pass through to the engine. Every generated URL still goes through the URL policy.
+A target resolves against `collections.all`, or the collection named in `collection`: first by path stem, then by file slug, then by page title. Case and punctuation are ignored; letters of every script count. A folder-qualified target only matches a path stem. A missing or ambiguous target sends a `wikilink-unresolved` or `wikilink-ambiguous` warning to `onWarning` and falls back to the engine's slug. A `resolve(page, data)` function runs first and wins when it returns a string. `cssClass` (default `wikilink`) and `newWindow` pass through to the engine. Every generated URL still goes through the URL policy.
 
 ```js
 config.addPlugin(carvePlugin, { wikilinks: { collection: 'docs' } })
@@ -141,7 +145,7 @@ Without `wikilinks`, a `:wiki[Page]` target renders as its plain text.
 
 ## Frontmatter
 
-A leading `---` block is YAML; `---toml` and `---json` select the other formats. The plugin reads the 0.2 `frontmatter` tree child and deserializes its `value` for Eleventy. It also registers matching gray-matter engines so Eleventy's own frontmatter pass does not reject an explicit format token.
+A leading `---` block is YAML; `---toml` and `---json` select the other formats. The plugin reads the 0.2 `frontmatter` tree child and deserializes its `value` for Eleventy. Carve templates skip Eleventy's own gray-matter pass, so a first line such as `--- My diary` stays text and format names work in any case. The plugin also registers matching gray-matter engines, which lets the site's other templates use the same formats.
 
 > [!NOTE]
 > The gray-matter engines are registered with `setFrontMatterParsingOptions`, a global Eleventy setting. If your project already uses custom frontmatter engines, merge them rather than letting the plugin overwrite yours.

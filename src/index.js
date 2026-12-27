@@ -19,16 +19,18 @@
  *   }
  */
 
-import { includeDependencies, lint, parse, parseWithDiagnostics, renderWithDiagnostics, stringOffsetOfByte } from '@markup-carve/carve'
+import { includeDependencies, lint, parse, parseWithDiagnostics, renderWithDiagnostics } from '@markup-carve/carve'
 import { wikilinks } from '@markup-carve/carve/extensions'
 import { fileSystemResolver } from '@markup-carve/carve/node'
 import { upgrade } from '@markup-carve/carve/upgrade'
 import { readFileSync, realpathSync } from 'node:fs'
 import path from 'node:path'
+import { applyExcerpt } from './excerpt.js'
 import { parseFrontmatter } from './frontmatter.js'
 import yaml from 'js-yaml'
 import toml from '@iarna/toml'
 import { codeCollector, highlighterFor } from './highlight.js'
+import { positionIndex } from './positions.js'
 import { wikiResolver } from './wikilinks.js'
 
 /** Translate the plugin's compatibility flags into 0.2 render options. */
@@ -45,19 +47,23 @@ function renderOptions(options) {
   return rest
 }
 
-function location(source, diagnostic) {
-  if (!diagnostic.range) return {}
-  let text = source
-  if (diagnostic.file) {
-    try { text = readFileSync(diagnostic.file, 'utf8') } catch { return {} }
+/** Locate the diagnostics of one render; each text is read and indexed at most once. */
+function diagnosticLocator(source) {
+  const indexes = new Map()
+  return (diagnostic) => {
+    if (!diagnostic.range) return {}
+    if (!indexes.has(diagnostic.file)) {
+      let text = source
+      if (diagnostic.file) {
+        try { text = readFileSync(diagnostic.file, 'utf8') } catch { text = undefined }
+      }
+      indexes.set(diagnostic.file, text === undefined ? undefined : positionIndex(text))
+    }
+    return indexes.get(diagnostic.file)?.(diagnostic.range.startOffset) ?? {}
   }
-  const offset = stringOffsetOfByte(text, diagnostic.range.startOffset)
-  const before = text.slice(0, offset)
-  const lines = before.split(/\r\n|\r|\n/)
-  return { line: lines.length, column: [...lines.at(-1)].length + 1 }
 }
 
-function reportDiagnostics(source, result, options, root, seen = new Set()) {
+function reportDiagnostics(locate, result, options, root, seen = new Set()) {
   for (const diagnostic of result.diagnostics) {
     // The render pass repeats parse findings, sometimes over a wider range, so the range is no part of the key.
     const key = JSON.stringify(diagnostic.path === undefined
@@ -66,7 +72,7 @@ function reportDiagnostics(source, result, options, root, seen = new Set()) {
     if (seen.has(key)) continue
     seen.add(key)
     const file = diagnostic.file && root ? path.resolve(root, diagnostic.file) : diagnostic.file
-    const { line, column } = location(source, { ...diagnostic, file })
+    const { line, column } = locate({ ...diagnostic, file })
     const where = line === undefined ? '' : ` (line ${line}, column ${column}${file ? ` of ${file}` : ''})`
     options.onWarning?.({ ...diagnostic, file, rule: diagnostic.code, line, column, message: `${diagnostic.message} [${diagnostic.code}]${where}` })
   }
@@ -76,16 +82,16 @@ function reportDiagnostics(source, result, options, root, seen = new Set()) {
   })
 }
 
-function reportLint(source, options, extensions, includes, root, sourcePath) {
+function reportLint(source, locate, options, headingIds, extensions, includes, root, sourcePath) {
   if (!options.lint) return
   const settings = options.lint === true ? {} : options.lint
   const rules = { ...settings.rules }
   for (const name of settings.enabledRules ?? []) rules[name] = 'on'
   if (settings.captionLookingParagraph !== undefined) rules['caption-looking-paragraph'] = settings.captionLookingParagraph ? 'on' : 'off'
   const ignored = new Set(settings.ignoredFiles?.flatMap(fileIds) ?? [])
-  const findings = lint(source, { rules, platforms: settings.platforms, includes, extensions })
+  const findings = lint(source, { rules, platforms: settings.platforms, includes, extensions, headingIds })
     .filter((finding) => finding.channel === 'lint' && !ignored.has(finding.file && root ? path.resolve(root, finding.file) : sourcePath ? path.resolve(sourcePath) : undefined))
-  reportDiagnostics(source, { diagnostics: findings, suppressedDiagnostics: 0 }, options, root)
+  reportDiagnostics(locate, { diagnostics: findings, suppressedDiagnostics: 0 }, options, root)
 }
 
 /** Send each distinct record of the 0.1 to 0.2 upgrade to `onWarning`. */
@@ -162,8 +168,9 @@ export function createCarveRenderer(options = {}, sourcePath) {
     }
     for (const dependency of includeDependencies(parsed.tree)) options.onDependency?.({ id: dependency.file && root ? path.resolve(root, dependency.file) : dependency.file ?? dependency.path, resolved: dependency.read, ...dependency })
     const seen = new Set()
-    reportDiagnostics(source, parsed, options, root, seen)
-    reportLint(source, options, extensions, includes, root, sourcePath)
+    const locate = diagnosticLocator(source)
+    reportDiagnostics(locate, parsed, options, root, seen)
+    reportLint(source, locate, options, carveOptions.headingIds, extensions, includes, root, sourcePath)
     if (options.upgradeHints) reportUpgrade(source, options, sourcePath)
     const highlightedCode = extraExtensions?.codeBlockRenderer
     const originalCode = carveOptions.codeBlockRenderer
@@ -173,7 +180,7 @@ export function createCarveRenderer(options = {}, sourcePath) {
         ? (node, defaultHtml) => highlightedCode(node, defaultHtml) ?? originalCode(node, defaultHtml)
         : highlightedCode ?? originalCode,
     })
-    reportDiagnostics(source, rendered, options, root, seen)
+    reportDiagnostics(locate, rendered, options, root, seen)
     return rendered.html
   }
 }
@@ -202,23 +209,45 @@ function documentFrontmatter(children) {
 }
 
 /**
- * Eleventy hands `compile` the body after gray-matter removed the frontmatter.
- * Carve must parse the whole file: otherwise a body starting with `---` is
- * read as frontmatter again, and positions shift by the frontmatter's lines.
- * Only the exact body is swapped; `compile` also receives other strings for
- * the same path, such as `eleventyComputed` values.
+ * Read templates for Eleventy, virtual ones (`addTemplate`) included. A page is
+ * `{ raw, frontmatter, body }`, with `body` the source after the frontmatter.
  */
-function templateSource(inputContent, inputPath) {
+function templateReader(eleventyConfig) {
+  const pages = new Map()
+  return (inputPath) => {
+    const input = eleventyConfig.directories?.input ?? '.'
+    const id = path.relative(input, inputPath).replaceAll(path.sep, '/')
+    const virtual = eleventyConfig.virtualTemplates?.[id]
+    const raw = virtual ? String(virtual.content ?? '') : readFileSync(inputPath, 'utf8')
+    let page = pages.get(inputPath)
+    if (page?.raw !== raw) {
+      const frontmatter = documentFrontmatter(parse(raw).children)
+      page = { raw, frontmatter, body: frontmatter?.pos ? afterLine(raw, frontmatter.pos.endLine) : raw }
+      pages.set(inputPath, page)
+    }
+    return page
+  }
+}
+
+/**
+ * Eleventy hands `compile` the page body. Carve must parse the whole file:
+ * otherwise a body starting with `---` is read as frontmatter, and positions
+ * shift by the frontmatter's lines. Only the exact body is swapped; `compile`
+ * also receives other strings for the same path, such as `eleventyComputed` values.
+ */
+function templateSource(inputContent, inputPath, readTemplate) {
   if (typeof inputContent !== 'string' || !inputPath) return inputContent
-  let raw
   try {
-    raw = readFileSync(inputPath, 'utf8')
+    const { raw, body } = readTemplate(inputPath)
+    return inputContent === body ? raw : inputContent
   } catch {
     return inputContent
   }
-  if (inputContent === raw) return raw
-  const endLine = documentFrontmatter(parse(raw).children)?.pos?.endLine
-  return endLine !== undefined && inputContent === afterLine(raw, endLine) ? raw : inputContent
+}
+
+/** Eleventy names files relative to the working directory, with forward slashes. */
+function eleventyPath(file) {
+  return path.relative('.', file).replaceAll(path.sep, '/')
 }
 
 function afterLine(text, line) {
@@ -239,14 +268,8 @@ function afterLine(text, line) {
 export default function carvePlugin(eleventyConfig, options = {}) {
   const formats = options.templateFormats ?? ['crv']
 
-  // Eleventy still runs gray-matter over the raw file before our extension's
-  // compile step ever sees it. Carve's frontmatter syntax allows explicit
-  // format tokens (`---toml`, `---json`) that gray-matter would otherwise
-  // reject ("engine X is not registered"). Register matching engines so
-  // gray-matter can deserialize (and, importantly, NOT throw) on every Carve
-  // frontmatter flavor. Our own `getData` hook below is what actually feeds the
-  // data cascade — keeping Carve the single source of truth — but gray-matter
-  // must succeed first or Eleventy aborts the build.
+  // Carve templates bypass gray-matter (see `useJavaScriptImport` below). These
+  // engines let the site's other templates use the same frontmatter formats.
   eleventyConfig.setFrontMatterParsingOptions({
     engines: {
       toml: (input) => toml.parse(input),
@@ -257,26 +280,40 @@ export default function carvePlugin(eleventyConfig, options = {}) {
 
   eleventyConfig.addTemplateFormats(formats)
 
+  const includeRoot = options.includeRoot
+  if (includeRoot && path.isAbsolute(includeRoot) && (options.includes ?? true)) {
+    // Eleventy copies the watch targets before the first render, so an include found while rendering is too late.
+    eleventyConfig.addWatchTarget(eleventyPath(includeRoot) || '.')
+    eleventyConfig.watchIgnores?.add('**/.git/**')
+  }
+
+  const readTemplate = templateReader(eleventyConfig)
+  const readPage = (inputPath) => {
+    const { frontmatter, body } = readTemplate(inputPath)
+    return applyExcerpt(body, parseFrontmatter(frontmatter), eleventyConfig.frontMatterParsingOptions)
+  }
+
   eleventyConfig.addExtension(formats, {
-    // Carve handles its own frontmatter fence; tell Eleventy not to also run
-    // gray-matter over the file (its `---` parser would otherwise fight ours).
+    // Keeps Eleventy's compile cache on.
     read: true,
 
-    // Pull Carve frontmatter into the data cascade. Eleventy merges whatever
-    // object this returns with directory data, layout data, etc. `title`,
-    // `layout`, `permalink`, `tags`, `date`, … all flow through here.
-    getData: async function (inputPath) {
-      const fs = await import('node:fs/promises')
-      const source = await fs.readFile(inputPath, 'utf8')
-      return extractFrontmatter(source)
-    },
+    // Gray-matter takes any leading `---` as frontmatter and throws on a format
+    // name it does not know. With this flag Eleventy asks
+    // `getInstanceFromInputPath` for the content and skips gray-matter.
+    useJavaScriptImport: true,
+    getInstanceFromInputPath: (inputPath) => readPage(inputPath).content,
+
+    // Eleventy merges this into the data cascade (`title`, `layout`, `permalink`, `tags`, ...).
+    getData: async (inputPath) => readPage(inputPath).data,
 
     compile: function (inputContent, inputPath) {
-      const source = templateSource(inputContent, inputPath)
+      const source = templateSource(inputContent, inputPath, readTemplate)
+      const addDependencies = this?.addDependencies
       const renderCarve = createCarveRenderer({
         ...options,
         onDependency(dependency) {
-          if (dependency.resolved) eleventyConfig.addWatchTarget(dependency.id)
+          // Incremental builds re-render this page when the included file changes.
+          if (dependency.resolved) addDependencies?.(inputPath, [eleventyPath(dependency.id)])
           options.onDependency?.(dependency)
         },
         onWarning(warning) {
