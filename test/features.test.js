@@ -147,6 +147,14 @@ describe('wiki links', () => {
     expect(warnings).toEqual([])
   })
 
+  it('ignore emoji, with their variation selectors and enclosing marks', () => {
+    const { render, warnings } = collecting({ wikilinks: true })
+    const pages = ['⚠️', 'News‼️', 'Step 1️⃣', 'हिन्दी'].map((title, i) => ({ url: `/${i}/`, data: { title } }))
+    const html = render(':wiki[❤️] :wiki[News] :wiki[Step 1] :wiki[हिन्दी] :wiki[हनद]', { collections: { all: pages } })
+    expect([...html.matchAll(/href="(\/[^"]*)"/g)].map((match) => match[1])).toEqual(['/1/', '/2/', '/3/'])
+    expect(warnings.filter((w) => w.code === 'wikilink-unresolved').map((w) => w.page)).toEqual(['❤️', 'हनद'])
+  })
+
   it('use the carve-js slug without collections', () => {
     const { render, warnings } = collecting({ wikilinks: true })
     expect(render(':wiki[Big Cats]')).toContain('href="big-cats"')

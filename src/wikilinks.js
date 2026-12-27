@@ -3,9 +3,12 @@ export function wikiSlug(page) {
   return page.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9\-_/]/g, '').replace(/-+/g, '-')
 }
 
-/** A lookup key like the slug, but with the letters and digits of every script. */
+/**
+ * A lookup key like the slug, but with the letters and digits of every script.
+ * Emoji leave variation selectors and enclosing marks behind; those are no letters.
+ */
 function pageKey(name) {
-  return name.normalize('NFC').trim().toLowerCase().replace(/\s+/g, '-').replace(/[^\p{L}\p{M}\p{N}\-_/]/gu, '').replace(/-+/g, '-')
+  return name.normalize('NFC').trim().toLowerCase().replace(/\s+/g, '-').replace(/\p{Variation_Selector}|[^\p{L}\p{Mn}\p{Mc}\p{Nd}\-_/]/gu, '').replace(/-+/g, '-')
 }
 
 const indexes = new WeakMap()
