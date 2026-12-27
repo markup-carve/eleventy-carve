@@ -34,26 +34,28 @@ export async function createCarveHighlighter(options = {}) {
     langAlias: options.langAlias,
   })
   const carveNames = new Set([grammars.carveGrammar.name, ...(grammars.carveGrammar.aliases ?? [])])
-  const resolveLang = (lang) => options.langAlias?.[lang] ?? lang
+  const aliases = options.langAlias ?? {}
+  const resolveLang = (lang) => Object.hasOwn(aliases, lang) ? aliases[lang] : lang
   const loaded = (lang) => highlighter.getLoadedLanguages().includes(lang)
 
   return {
     accepts(lang) {
       const name = resolveLang(lang)
-      return loaded(name) || name in shiki.bundledLanguages
+      return loaded(name) || Object.hasOwn(shiki.bundledLanguages, name)
     },
     async highlight(block) {
       const lang = resolveLang(block.lang)
       if (!loaded(lang)) await highlighter.loadLanguage(lang)
-      const attrs = block.attrs
       const preAttributes = {
         name: 'eleventy-carve:attributes',
         pre(node) {
-          if (attrs?.id) node.properties.id = attrs.id
-          for (const c of attrs?.classes ?? []) this.addClassToHast(node, c)
-          for (const [key, value] of attrs?.keyValues ?? []) node.properties[key] = value
+          const attributes = preAttributesOf(block.defaultHtml)
+          for (const [name, value] of attributes) {
+            if (name === 'class') this.addClassToHast(node, value)
+            else node.properties[name] = value
+          }
           if (block.header !== undefined) node.properties.title = block.header
-          node.properties.dataLanguage = block.lang
+          if (!attributes.has('data-language')) node.properties['data-language'] = block.lang
         },
       }
       return highlighter.codeToHtml(block.code.replace(/\n$/, ''), {
@@ -65,12 +67,25 @@ export async function createCarveHighlighter(options = {}) {
           // Scope explanations are costly, so only Carve fences pay for them.
           ...(carveNames.has(lang) ? [grammars.carveStylingTransformer] : []),
           ...(options.transformers ?? []),
-          lineOptionsTransformer(attrs),
+          lineOptionsTransformer(block.attrs),
           preAttributes,
         ],
       })
     },
   }
+}
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+
+/**
+ * The attributes the engine wrote on its own `<pre>`. They went through the ID
+ * prefix, the URL policy and the attribute filter; the ones in the tree did not.
+ */
+function preAttributesOf(html = '') {
+  const tag = /^<pre((?: [^\s="<>]+="[^"]*")*)>/.exec(html)?.[1] ?? ''
+  return new Map([...tag.matchAll(/ ([^\s="<>]+)="([^"]*)"/g)].map(([, name, value]) => [
+    name.toLowerCase(), value.replace(/&(amp|lt|gt|quot|apos);/g, (_, entity) => ENTITIES[entity]),
+  ]))
 }
 
 const cache = new WeakMap()
@@ -91,18 +106,19 @@ export function codeCollector(highlighter) {
   const blocks = []
   const nonce = Math.random().toString(36).slice(2)
   const marker = (i) => `<!--eleventy-carve-shiki:${nonce}:${i}-->`
+  const markers = new RegExp(marker('([0-9]+)'), 'g')
   return {
-    codeBlockRenderer(node) {
+    codeBlockRenderer(node, defaultHtml) {
       if (!node.syntax || !highlighter.accepts(node.syntax)) return undefined
       blocks.push({
-        lang: node.syntax, code: node.value, attrs: node.attrs,
+        lang: node.syntax, code: node.value, attrs: node.attrs, defaultHtml,
         header: node.title?.map((part) => part.value ?? '').join('') || undefined,
       })
       return marker(blocks.length - 1)
     },
     async apply(html) {
       const rendered = await Promise.all(blocks.map((block) => highlighter.highlight(block)))
-      return rendered.reduce((out, block, i) => out.replace(marker(i), () => block), html)
+      return html.replace(markers, (_, i) => rendered[i])
     },
   }
 }
