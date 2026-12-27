@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import carvePlugin from '../src/index.js'
@@ -8,7 +8,11 @@ import carvePlugin from '../src/index.js'
 const eleventyEntry = new URL('../example/node_modules/@11ty/eleventy/src/Eleventy.js', import.meta.url)
 
 const roots = []
-afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })
+const home = process.cwd()
+afterEach(() => {
+  process.chdir(home)
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
 
 function site(files) {
   const root = mkdtempSync(join(tmpdir(), 'eleventy-carve-include-'))
@@ -30,7 +34,7 @@ async function start(root, options = {}, { input = 'input', output = '_site' } =
   return eleventy
 }
 
-const fromHere = (...parts) => relative('.', join(...parts))
+const fromHere = (...parts) => relative('.', join(...parts)).replaceAll('\\', '/')
 
 describe('an incremental build', () => {
   it('renders the pages that include the changed file, build after build', async () => {
@@ -57,8 +61,10 @@ describe('an incremental build', () => {
 describe('with includeRoot', () => {
   const page = { 'input/a.crv': '{{ ../shared/code.py @code }}\n', 'shared/code.py': 'x = 1\n' }
 
+  // Eleventy watches relative to the working directory.
   async function watched(root, options, directories) {
-    const eleventy = await start(root, options, directories)
+    process.chdir(root)
+    const eleventy = await start('.', options, directories)
     await eleventy.toJSON()
     await eleventy.initWatch()
     return { targets: await eleventy.getWatchedFiles(), ignored: eleventy.getChokidarConfig().ignored }
@@ -67,16 +73,24 @@ describe('with includeRoot', () => {
   it('watches the directory once and leaves the output directory out', async () => {
     const root = site(page)
     const { targets, ignored } = await watched(root, { includeRoot: root })
-    expect(targets.filter((target) => target === `${fromHere(root)}/**`)).toHaveLength(1)
-    expect(ignored).toContainEqual(expect.stringMatching(/_site\/\*\*$/))
+    expect(targets.filter((target) => target === './**')).toHaveLength(1)
+    expect(ignored).toContain('./_site/**')
+  })
+
+  it('leaves the target of a symlinked output directory out', async () => {
+    const root = site({ ...page, 'public/index.html': '' })
+    symlinkSync(join(root, 'public'), join(root, '_site'), 'junction')
+    const { ignored } = await watched(root, { includeRoot: root })
+    expect(ignored).toContain('./public/**')
   })
 
   it.each([
-    ['input directory', { input: 'out/input', output: 'out' }],
-    ['include root', { input: 'input', output: '.' }],
-  ])('adds no watch target when the output directory holds the %s', async (_, directories) => {
-    const root = site({ 'input/a.crv': 'A\n', 'out/input/a.crv': 'A\n' })
-    const { targets } = await watched(root, { includeRoot: root }, directories)
-    expect(targets).not.toContain(`${fromHere(root)}/**`)
+    ['the output directory holds the input directory', '.', { input: 'out/input', output: 'out' }],
+    ['the output directory holds the include root', 'shared', { input: 'input', output: '.' }],
+    ['the include root is outside the working directory', '..', {}],
+  ])('adds no watch target when %s', async (_, includeRoot, directories) => {
+    const root = site({ 'input/a.crv': 'A\n', 'out/input/a.crv': 'A\n', 'shared/b.txt': 'B\n' })
+    const { targets } = await watched(root, { includeRoot: join(root, includeRoot) }, directories)
+    expect(targets.filter((target) => /^(\.\/|\.\.\/|\.\/shared\/)\*\*$/.test(target))).toEqual([])
   })
 })
