@@ -90,6 +90,21 @@ describe('a virtual template', () => {
     expect(waits).toBe(1)
   })
 
+  it('awaits content that two templates share only once', async () => {
+    let waits = 0
+    const content = { then: (resolve, reject) => (waits++ ? reject(new Error('awaited twice')) : resolve('Body\n')) }
+    const { pages } = await build({}, {}, (config) => { for (const name of ['one.crv', 'two.crv']) config.addTemplate(name, content) })
+    expect([pages['one.crv'].content, pages['two.crv'].content]).toEqual(['<p>Body</p>', '<p>Body</p>'])
+  })
+
+  it('keeps content that an earlier listener put in place of a promise', async () => {
+    const { pages } = await build({}, {}, (config) => {
+      config.addTemplate('virtual.crv', Promise.resolve('Old\n'))
+      config.on('eleventy.config', (merged) => { merged.getConfig().virtualTemplates['virtual.crv'].content = 'New\n' })
+    })
+    expect(pages['virtual.crv'].content).toBe('<p>New</p>')
+  })
+
   it('reports the error of promised content that fails', async () => {
     await expect(build({}, {}, (config) => config.addTemplate('virtual.crv', Promise.reject(new Error('no content')))))
       .rejects.toThrow(/no content/)

@@ -216,7 +216,7 @@ function documentFrontmatter(children) {
  */
 function templateReader(eleventyConfig) {
   const settled = new WeakMap()
-  const shared = new WeakSet()
+  const shared = new WeakMap()
   const virtualTemplate = (inputPath) =>
     eleventyConfig.virtualTemplates?.[path.relative(eleventyConfig.directories?.input ?? '.', inputPath).replaceAll(path.sep, '/')]
   function read(inputPath) {
@@ -234,11 +234,15 @@ function templateReader(eleventyConfig) {
   function share(file, mergedTemplates) {
     const definition = eleventyConfig.virtualTemplates[file]
     const { content } = definition
-    if (typeof content?.then !== 'function' || shared.has(content)) return
-    const promise = (async () => content)()
-    shared.add(promise)
-    // Eleventy reads a merged copy of the definition.
-    definition.content = mergedTemplates[file].content = promise
+    if (typeof content?.then !== 'function') return
+    if (!shared.has(content)) {
+      const promise = (async () => content)()
+      shared.set(content, promise).set(promise, promise)
+    }
+    definition.content = shared.get(content)
+    // Eleventy reads a merged copy, whose content is the same object or a copy of it, unless a listener replaced it.
+    const merged = mergedTemplates?.[file]
+    if (merged?.content === content || (Object.hasOwn(content, 'then') && merged?.content?.then === content.then)) merged.content = definition.content
   }
   return { read, load, share }
 }
