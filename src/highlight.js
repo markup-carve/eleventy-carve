@@ -62,8 +62,8 @@ export async function createCarveHighlighter(options = {}) {
       }
       return highlighter.codeToHtml(block.code.replace(/\n$/, ''), {
         lang,
-        // The first Carve line can compile its grammar inside Shiki's per-line timer.
-        ...(carveNames.has(lang) ? { tokenizeTimeLimit: 10_000 } : {}),
+        // The first line can compile its grammar inside Shiki's per-line timer, which would leave it plain.
+        tokenizeTimeLimit: 10_000,
         ...(themes ? { themes, defaultColor: options.defaultColor } : { theme: theme.name }),
         transformers: [
           // Scope explanations are costly, so only Carve fences pay for them.

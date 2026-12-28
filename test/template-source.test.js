@@ -76,6 +76,40 @@ describe('a virtual template', () => {
     expect(pages['virtual.crv'].content).toMatch(/^Hi\|[^]*Inner[^]*Body/)
   })
 
+  it('renders content that can be awaited only once', async () => {
+    let waits = 0
+    const content = {
+      then(resolve, reject) {
+        if (waits++) reject(new Error('awaited twice'))
+        else resolve('---\ntitle: Hi\n---\nBody\n')
+      },
+    }
+    const { pages } = await build({ '_includes/show.njk': '{{ title }}|{{ content | safe }}' }, {}, (config) =>
+      config.addTemplate('virtual.crv', content, { layout: 'show.njk' }))
+    expect(pages['virtual.crv'].content).toBe('Hi|<p>Body</p>')
+    expect(waits).toBe(1)
+  })
+
+  it('awaits content that two templates share only once', async () => {
+    let waits = 0
+    const content = { then: (resolve, reject) => (waits++ ? reject(new Error('awaited twice')) : resolve('Body\n')) }
+    const { pages } = await build({}, {}, (config) => { for (const name of ['one.crv', 'two.crv']) config.addTemplate(name, content) })
+    expect([pages['one.crv'].content, pages['two.crv'].content]).toEqual(['<p>Body</p>', '<p>Body</p>'])
+  })
+
+  it('keeps content that an earlier listener put in place of a promise', async () => {
+    const { pages } = await build({}, {}, (config) => {
+      config.addTemplate('virtual.crv', Promise.resolve('Old\n'))
+      config.on('eleventy.config', (merged) => { merged.getConfig().virtualTemplates['virtual.crv'].content = 'New\n' })
+    })
+    expect(pages['virtual.crv'].content).toBe('<p>New</p>')
+  })
+
+  it('reports the error of promised content that fails', async () => {
+    await expect(build({}, {}, (config) => config.addTemplate('virtual.crv', Promise.reject(new Error('no content')))))
+      .rejects.toThrow(/no content/)
+  })
+
   it('renders from a directory that does not exist', async () => {
     const { pages, warnings } = await build({}, {}, (config) => config.addTemplate('docs/virtual.crv', 'Hi\n\n{{ part.txt }}\n'))
     expect(pages['docs/virtual.crv'].content).toContain('<p>Hi</p>')

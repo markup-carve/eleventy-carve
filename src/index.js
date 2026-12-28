@@ -211,9 +211,12 @@ function documentFrontmatter(children) {
 /**
  * Read a template's source: the file, or the content given to `addTemplate()`.
  * That content can be a promise, which `load` settles for later `read` calls.
+ * Eleventy waits for it as well, so `share` puts one promise in place of content
+ * that can be awaited only once.
  */
 function templateReader(eleventyConfig) {
   const settled = new WeakMap()
+  const shared = new WeakMap()
   const virtualTemplate = (inputPath) =>
     eleventyConfig.virtualTemplates?.[path.relative(eleventyConfig.directories?.input ?? '.', inputPath).replaceAll(path.sep, '/')]
   function read(inputPath) {
@@ -228,7 +231,20 @@ function templateReader(eleventyConfig) {
     if (typeof content?.then === 'function') settled.set(content, String((await content) ?? ''))
     return read(inputPath)
   }
-  return { read, load }
+  function share(file, mergedTemplates) {
+    const definition = eleventyConfig.virtualTemplates[file]
+    const { content } = definition
+    if (typeof content?.then !== 'function') return
+    if (!shared.has(content)) {
+      const promise = (async () => content)()
+      shared.set(content, promise).set(promise, promise)
+    }
+    definition.content = shared.get(content)
+    // Eleventy reads a merged copy, whose content is the same object or a copy of it, unless a listener replaced it.
+    const merged = mergedTemplates?.[file]
+    if (merged?.content === content || (Object.hasOwn(content, 'then') && merged?.content?.then === content.then)) merged.content = definition.content
+  }
+  return { read, load, share }
 }
 
 /**
@@ -288,11 +304,15 @@ function realPath(file) {
  * directory must stay out, or every build would start the next one. No target
  * is added where Eleventy names a changed file differently from the template:
  * outside the working directory, and where a symlink gives a path two names.
+ * Returns why no target was added, if so.
  */
 function watchIncludeRoot(eleventyConfig, includeRoot) {
   const { input = '.', output = '_site' } = eleventyConfig.directories ?? {}
-  if (!contains('.', includeRoot) || contains(output, input) || contains(output, includeRoot)) return
-  if ([includeRoot, input, output].some((directory) => realPath(directory) !== path.resolve(directory))) return
+  if (!contains('.', includeRoot)) return 'it is outside the directory Eleventy runs from'
+  if (contains(output, input)) return 'the output directory contains the input directory'
+  if (contains(output, includeRoot)) return 'the output directory contains it'
+  const linked = Object.entries({ includeRoot, input, output }).find(([, directory]) => realPath(directory) !== path.resolve(directory))
+  if (linked) return `${linked[0] === 'includeRoot' ? 'it' : `the ${linked[0]} directory`} is reached through a symlink`
   if (contains(includeRoot, output)) eleventyConfig.watchIgnores.add(`${eleventyPath(output)}/**`)
   eleventyConfig.watchIgnores.add('**/.git/**')
   eleventyConfig.addWatchTarget(eleventyPath(includeRoot))
@@ -376,7 +396,23 @@ export default function carvePlugin(eleventyConfig, options = {}) {
 
   eleventyConfig.addTemplateFormats(formats)
 
-  if (options.includeRoot && path.isAbsolute(options.includeRoot) && (options.includes ?? true)) watchIncludeRoot(eleventyConfig, options.includeRoot)
+  function onWarning(warning) {
+    if (options.onWarning) options.onWarning(warning)
+    else console.warn(`eleventy-carve: ${warning.message}`)
+  }
+
+  if (options.includeRoot && path.isAbsolute(options.includeRoot) && (options.includes ?? true)) {
+    let reason = watchIncludeRoot(eleventyConfig, options.includeRoot)
+    // Eleventy's emitter calls a `once` listener on every build.
+    eleventyConfig.on('eleventy.before', ({ runMode }) => {
+      if (!reason || runMode === 'build') return
+      onWarning({
+        code: 'include-root-not-watched', rule: 'include-root-not-watched', severity: 'warning', channel: 'watch',
+        message: `includeRoot ${options.includeRoot} is not watched, because ${reason}. A change to an included file there may not start a rebuild. [include-root-not-watched]`,
+      })
+      reason = undefined
+    })
+  }
 
   const templates = templateReader(eleventyConfig)
   const isCarve = (file) => typeof file === 'string' && formats.some((format) => file.endsWith(`.${format}`))
@@ -385,7 +421,10 @@ export default function carvePlugin(eleventyConfig, options = {}) {
     // The getter cannot wait for promised content, so the promise is followed
     // from here on. The build may settle it later, and Eleventy reports a rejection.
     const { input = '.' } = eleventyConfig.directories ?? {}
-    for (const file of Object.keys(eleventyConfig.virtualTemplates ?? {}).filter(isCarve)) templates.load(path.join(input, file)).catch(() => {})
+    for (const file of Object.keys(eleventyConfig.virtualTemplates ?? {}).filter(isCarve)) {
+      templates.share(file, config.getConfig().virtualTemplates)
+      templates.load(path.join(input, file)).catch(() => {})
+    }
   })
 
   eleventyConfig.addExtension(formats, {
@@ -410,10 +449,7 @@ export default function carvePlugin(eleventyConfig, options = {}) {
           if (dependency.resolved) addDependencies?.(inputPath, [dependency.id, realPath(dependency.id)].map(eleventyPath))
           options.onDependency?.(dependency)
         },
-        onWarning(warning) {
-          if (options.onWarning) options.onWarning(warning)
-          else console.warn(`eleventy-carve: ${warning.message}`)
-        },
+        onWarning,
       }, inputPath)
       // Eleventy calls this once per output with the merged data.
       return async function (data) {
