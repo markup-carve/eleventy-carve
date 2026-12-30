@@ -48,7 +48,7 @@ See [the project](https://markup-carve.github.io/carve/).
 | `onWarning` | console | Receive parse, lint, and render diagnostics, and a warning when `includeRoot` is not watched. |
 | `onDependency` | none | Receive included files for a custom watch integration. |
 
-The engine's `headingIds` choices include `off`, `keep-case`, `lower`, `ascii`, and `ascii-lower`. The old `asciiHeadingIds` and `lowercaseHeadingIds` booleans still map to those values, but `headingIds` is preferred. Set only one form. The old `safeMode` boolean maps to the inverse of `rawHtml`; `rawHtml` and `urlPolicy` are the 0.2 controls. The default keeps raw HTML off and denies unsafe URL schemes.
+The engine's `headingIds` choices are `off`, `keep-case`, `lower`, `ascii`, `ascii-lower`, `ascii-strict`, and `ascii-strict-lower`. The old `asciiHeadingIds` and `lowercaseHeadingIds` booleans still map to those values, but `headingIds` is preferred. Set only one form. The old `safeMode` boolean maps to the inverse of `rawHtml`; `rawHtml` and `urlPolicy` are the 0.2 controls. The default keeps raw HTML off and denies unsafe URL schemes.
 
 Pass 0.2 extension definitions through `extensions` and trusted renderer functions through `carveOptions.renderers`. The 0.1 `CarveExtension` objects and helper factories are not accepted by the 0.2 entry. For example, the engine's standard tabs registration is:
 
@@ -119,7 +119,7 @@ Install the optional Shiki and Carve grammar peer dependencies:
 npm install shiki @markup-carve/carve-grammars
 ```
 
-Then set `highlight: true` or pass Shiki options such as `theme`, `themes`, `langs`, `langAlias`, and `transformers`. The plugin registers a provisional 0.2 fence extension for each supported language in the template and renders its HTML with Shiki. Fences without a language or a supported grammar keep the engine's plain code block. Fence IDs (with `idPrefix`), classes, titles, and the attributes the engine permits are carried to the highlighted element.
+Then set `highlight: true` or pass Shiki options such as `theme`, `themes`, `langs`, `langAlias`, and `transformers`. The plugin hands each fence with a supported language to Shiki and puts the highlighted HTML in its place. Fences without a language or a supported grammar keep the engine's plain code block. Fence IDs (with `idPrefix`), classes, titles, and the attributes the engine permits are carried to the highlighted element.
 
 ```js
 config.addPlugin(carvePlugin, {

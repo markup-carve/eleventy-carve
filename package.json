@@ -46,7 +46,7 @@
   "dependencies": {
     "@iarna/toml": "^2.2.5",
     "@markup-carve/carve": "0.2.3",
-    "js-yaml": "^4.1.0"
+    "js-yaml": "^4.3.3"
   },
   "devDependencies": {
     "@markup-carve/carve-grammars": "^0.2.9",
