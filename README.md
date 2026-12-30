@@ -4,7 +4,7 @@
 [![npm](https://img.shields.io/npm/v/@markup-carve/eleventy-carve)](https://www.npmjs.com/package/@markup-carve/eleventy-carve)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-eleventy-carve adds Carve `.crv` templates to Eleventy sites using the Carve JavaScript engine. It adds Carve frontmatter to Eleventy's data cascade, watches included files, and can highlight fenced code with Shiki; see the [Carve documentation](https://markup-carve.github.io/carve/) for the language.
+eleventy-carve adds Carve `.crv` templates to Eleventy sites using the Carve JavaScript engine. It adds Carve frontmatter to Eleventy's data cascade, renders a page again when a file it includes changes, and can highlight fenced code with Shiki; see the [Carve documentation](https://markup-carve.github.io/carve/) for the language.
 
 ## Install
 
