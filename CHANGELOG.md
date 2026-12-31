@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.5 - 2026-12-31
+
+This release moves to Carve 0.2.4, tells you when Eleventy does not watch `includeRoot`, and reads YAML frontmatter without the known slow cases of js-yaml.
+
+### Breaking
+
+- Node.js 20.19 or later is required. Update it first (#97).
+- One page expands at most 1,000 includes. Split pages that need more (#97).
+
+### Fixes
+
+- Watch and serve mode report `include-root-not-watched` when `includeRoot` cannot be watched, for example because it lies outside the working directory or behind a symlink. A change to an included file there used to do nothing, without a message (#95).
+- `addTemplate()` renders content that can be awaited only once, also when several templates share it (#95).
+- On a slow machine, the first line of a highlighted code block no longer stays uncolored (#95).
+- The plugin requires js-yaml 4.3.3. Versions up to 4.3.1 take very long on some YAML merge keys and `!!omap` values in frontmatter (#96).
+
+### Improvements
+
+- Engine: Carve 0.2.4. `lint: true` reports the separator row of a pasted Markdown table, `"Note:"` ends in a closing quote, tab panels keep their attributes, and `parse5` 8.1.1 fixes GHSA-wp8c-jm64-5g84 (#97).
+- The engine's new `tableChart` extension draws charts from pipe tables. Register it like `tabs` in the plugin guide (#97).
+
+**Full Changelog**: https://github.com/markup-carve/eleventy-carve/compare/0.2.4...0.2.5
+
 ## 0.2.4 - 2026-12-27
 
 Eleventy now rebuilds a page when a file it includes changes, and pages that open with a line of dashes render.

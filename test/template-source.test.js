@@ -106,8 +106,13 @@ describe('a virtual template', () => {
   })
 
   it('reports the error of promised content that fails', async () => {
-    await expect(build({}, {}, (config) => config.addTemplate('virtual.crv', Promise.reject(new Error('no content')))))
-      .rejects.toThrow(/no content/)
+    // Rejected only once the build runs: Node.js 20 reports a promise nobody awaits yet as unhandled.
+    let fail
+    const content = new Promise((resolve, reject) => { fail = reject })
+    await expect(build({}, {}, (config) => {
+      config.addTemplate('virtual.crv', content)
+      config.on('eleventy.before', () => fail(new Error('no content')))
+    })).rejects.toThrow(/no content/)
   })
 
   it('renders from a directory that does not exist', async () => {

@@ -12,7 +12,7 @@ eleventy-carve adds Carve `.crv` templates to Eleventy sites using the Carve Jav
 npm install @markup-carve/eleventy-carve@^0.2
 ```
 
-Requires Node.js 20 or newer and Eleventy 3 or newer.
+Requires Node.js 20.19 or newer and Eleventy 3 or newer.
 
 ## Usage
 
