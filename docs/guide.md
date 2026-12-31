@@ -1,6 +1,6 @@
 # eleventy-carve 0.2 guide
 
-The plugin registers `.crv` files as Eleventy templates. It renders them with the public Carve 0.2 library entry and places YAML, TOML, or JSON frontmatter in Eleventy's data cascade. It requires Node.js 20 or newer.
+The plugin registers `.crv` files as Eleventy templates. It renders them with the public Carve 0.2 library entry and places YAML, TOML, or JSON frontmatter in Eleventy's data cascade. It requires Node.js 20.19 or newer.
 
 ## Setup
 
@@ -69,6 +69,8 @@ The 0.2 extension contract is provisional. Trusted renderers must apply the host
 
 `{{ chapter.crv }}` resolves relative to the template. The default containment root is the template directory. Set an absolute `includeRoot` to share files across directories. With `includeRoot` set, Eleventy watches that directory except the output directory, so a change to any file below it starts a rebuild in watch mode. If a build writes other files there, exclude them with `config.watchIgnores.add()`, or each build starts the next one. An `includeRoot` outside the directory you run Eleventy from is not watched, nor is one when it, the input or the output directory is reached through a symlink. Watch and serve mode then report `include-root-not-watched` through `onWarning`. An incremental build renders a page again when a file it includes changes, unless that file is also a passthrough copy: Eleventy then only copies it. Any other included file of the project that is no template, such as a code sample next to the page without an `includeRoot`, needs its own `config.addWatchTarget()`. `includes: false` leaves the directive unexpanded. A custom 0.2 include resolver can be passed as `carveOptions.includes`; the engine controls its depth and byte limits.
 
+One page expands at most 1,000 includes, nested and failed ones counted. Each further directive stays in the page as text and is reported with the rule `include-budget`. A custom `carveOptions.includes` object can lower the cap with `count`, but not raise it.
+
 `{{ shared.crv @region:intro }}` splices only the lines between `%% #region intro` and `%% #endregion`. A missing region is reported through `onWarning` with the rule `include-region-invalid`.
 
 Parse and include diagnostics reach `onWarning`. Each warning has `code`, lowercase `severity`, `channel`, `message`, and, when available, `line`, `column`, and `file`. Render losses use `channel: 'render-loss'`. The callback does not fail the build by itself.
@@ -88,6 +90,8 @@ config.addPlugin(carvePlugin, {
 ```
 
 The `rules` map uses `on` and `off`. The old `enabledRules` list and `captionLookingParagraph` boolean are translated for compatibility; `ignoredFiles` is filtered by this plugin. Suppression comments in the source still work. Lint uses the 0.2 diagnostic codes and lowercase severity values.
+
+Since Carve 0.2.4, `markdown-table-separator-row` is on by default. It reports the separator row of a pasted Markdown table, such as `|---|---|`, which Carve renders as a row of dashes. Mark the header cells with `|=` and delete that row, or turn the rule off in the `rules` map.
 
 Since Carve 0.2.3, eight style rules are off unless the `rules` map turns them on: `block-opener-overindented`, `fence-closer-indented`, `figure-group-single-panel`, `heading-marker-mixed`, `list-item-block-overindented`, `plus-attach`, `slash-emphasis-across-lines`, and `table-column-arity`. `lint: true` does not report them. To keep a style check, list it:
 

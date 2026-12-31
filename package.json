@@ -30,6 +30,9 @@
   "scripts": {
     "test": "vitest run"
   },
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "peerDependencies": {
     "@11ty/eleventy": ">=3.0.0",
     "@markup-carve/carve-grammars": "^0.2.5",
@@ -45,11 +48,11 @@
   },
   "dependencies": {
     "@iarna/toml": "^2.2.5",
-    "@markup-carve/carve": "0.2.3",
+    "@markup-carve/carve": "0.2.4",
     "js-yaml": "^4.3.3"
   },
   "devDependencies": {
-    "@markup-carve/carve-grammars": "^0.2.9",
+    "@markup-carve/carve-grammars": "^0.2.10",
     "shiki": "^4.0.0",
     "vitest": "^2.1.8"
   }
