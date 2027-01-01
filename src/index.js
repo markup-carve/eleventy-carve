@@ -348,7 +348,8 @@ function renderPagesOfCopiedIncludes(eleventyConfig, isCarve) {
     // A build for one named file runs without the watch event.
     const file = changedFile ?? templateConfig?.getPreviousBuildModifiedFile?.()
     changedFile = undefined
-    includedFileChanged = Boolean(incremental && file && templateConfig.usesGraph.getDependantsFor(file).some(isCarve))
+    // Eleventy before 3.1.1 returns a set for a file without dependants.
+    includedFileChanged = Boolean(incremental && file && [...templateConfig.usesGraph.getDependantsFor(file)].some(isCarve))
   })
 }
 
