@@ -318,6 +318,40 @@ function watchIncludeRoot(eleventyConfig, includeRoot) {
   eleventyConfig.addWatchTarget(eleventyPath(includeRoot))
 }
 
+/**
+ * Eleventy copies a changed passthrough file in an incremental build and then
+ * skips every template, also the pages that include the file. Only the method
+ * that sorts the changed file, `getFileShape`, leads to that skip, and its
+ * caller is all that tells it from the copy step. So the copies are hidden from
+ * that method while an included file is rebuilt: Eleventy copies the file as
+ * before and renders the pages that depend on it.
+ */
+function renderPagesOfCopiedIncludes(eleventyConfig, isCarve) {
+  let templateConfig
+  let changedFile
+  let includedFileChanged = false
+  eleventyConfig.on('eleventy.config', (config) => {
+    templateConfig = config
+    const merged = config.getConfig()
+    // Eleventy can announce the same configuration again.
+    if (!merged.passthroughCopies || Object.getOwnPropertyDescriptor(merged, 'passthroughCopies').get) return
+    let copies = merged.passthroughCopies
+    Object.defineProperty(merged, 'passthroughCopies', {
+      configurable: true,
+      enumerable: true,
+      get: () => (includedFileChanged && /\bgetFileShape\b/.test(new Error().stack) ? {} : copies),
+      set(value) { copies = value },
+    })
+  })
+  eleventyConfig.on('eleventy.beforeWatch', ([file]) => { changedFile = file })
+  eleventyConfig.on('eleventy.before', ({ incremental }) => {
+    // A build for one named file runs without the watch event.
+    const file = changedFile ?? templateConfig?.getPreviousBuildModifiedFile?.()
+    changedFile = undefined
+    includedFileChanged = Boolean(incremental && file && templateConfig.usesGraph.getDependantsFor(file).some(isCarve))
+  })
+}
+
 /** Every upper and lower case spelling of `name`. */
 function spellings(name) {
   return [...name].reduce((words, letter) => words.flatMap((word) => [word + letter, word + letter.toUpperCase()]), [''])
@@ -416,6 +450,7 @@ export default function carvePlugin(eleventyConfig, options = {}) {
 
   const templates = templateReader(eleventyConfig)
   const isCarve = (file) => typeof file === 'string' && formats.some((format) => file.endsWith(`.${format}`))
+  renderPagesOfCopiedIncludes(eleventyConfig, isCarve)
   eleventyConfig.on('eleventy.config', (config) => {
     adaptGrayMatter(config.getConfig().frontMatterParsingOptions, isCarve, templates.read)
     // The getter cannot wait for promised content, so the promise is followed

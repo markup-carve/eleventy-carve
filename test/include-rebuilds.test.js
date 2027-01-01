@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import carvePlugin from '../src/index.js'
@@ -8,8 +8,10 @@ import carvePlugin from '../src/index.js'
 const eleventyEntry = new URL('../example/node_modules/@11ty/eleventy/src/Eleventy.js', import.meta.url)
 
 const roots = []
+const watchers = []
 const home = process.cwd()
-afterEach(() => {
+afterEach(async () => {
+  for (const eleventy of watchers.splice(0)) await eleventy.stopWatch()
   process.chdir(home)
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
@@ -24,12 +26,15 @@ function site(files) {
   return root
 }
 
-async function start(root, options = {}, { input = 'input', output = '_site' } = {}, runMode = 'build') {
+async function start(root, options = {}, { input = 'input', output = '_site' } = {}, runMode = 'build', configure = () => {}) {
   const { default: Eleventy } = await import(eleventyEntry.href)
   const eleventy = new Eleventy(join(root, input), join(root, output), {
     quietMode: true,
     runMode,
-    config: (config) => { config.addPlugin(carvePlugin, options) },
+    config: (config) => {
+      config.addPlugin(carvePlugin, options)
+      configure(config)
+    },
   })
   eleventy.setIsVerbose(false)
   return eleventy
@@ -62,6 +67,89 @@ describe('an incremental build', () => {
       expect(pages['/']).toBe(`<p>${text}</p>`)
       expect(pages['/other/']).toBeUndefined()
     }
+  })
+})
+
+describe('an included file that is also a passthrough copy', () => {
+  const files = {
+    'input/index.crv': '{{ part.crv }}\n',
+    'input/part.crv': '{{ files/code.txt }}\n',
+    'input/other.crv': 'Other.\n',
+    'input/files/code.txt': 'One.\n',
+    'input/files/unused.txt': 'One.\n',
+  }
+
+  async function watch(root, copy, runMode = 'watch', behavior = 'copy') {
+    process.chdir(root)
+    const eleventy = await start('.', {}, {}, runMode, (config) => {
+      config.addPassthroughCopy(copy)
+      config.setServerPassthroughCopyBehavior(behavior)
+      config.addWatchTarget('input/files/')
+    })
+    watchers.push(eleventy)
+    await eleventy.init()
+    eleventy.setIncrementalBuild(true)
+    const builds = []
+    eleventy.eleventyConfig.userConfig.events.on('eleventy.after', ({ results }) => { builds.push(results.map((page) => page.url).sort()) })
+    await eleventy.watch()
+    // The watcher is ready before it has found the files below a directory.
+    await expect.poll(() => Object.values(eleventy.watcher.getWatched()).flat(), { timeout: 10000 }).toContain('unused.txt')
+    builds.length = 0
+    return builds
+  }
+
+  async function nextBuild(builds) {
+    await expect.poll(() => builds.length, { timeout: 10000 }).toBeGreaterThan(0)
+    return builds.shift()
+  }
+
+  const read = (root, file) => readFileSync(join(root, '_site', file), 'utf8')
+
+  it.each([
+    ['a file', { 'input/files/code.txt': 'code.txt' }, 'code.txt'],
+    ['a directory', 'input/files', 'files/code.txt'],
+    ['a glob', { 'input/files/*.txt': 'texts' }, 'texts/code.txt'],
+  ])('is copied and its pages are rendered when watch mode sees a change, copied as %s', async (_, copy, target) => {
+    const root = site(files)
+    const builds = await watch(root, copy)
+    for (const text of ['Two.', 'Three.']) {
+      writeFileSync(join(root, 'input/files/code.txt'), `${text}\n`)
+      expect(await nextBuild(builds)).toEqual(['/', '/part/'])
+      expect(read(root, 'index.html')).toBe(`<p>${text}</p>`)
+      expect(read(root, 'part/index.html')).toBe(`<p>${text}</p>`)
+      expect(read(root, target)).toBe(`${text}\n`)
+    }
+  }, 20000)
+
+  it('renders no page when watch mode sees a change to a copied file that no page includes', async () => {
+    const root = site(files)
+    const builds = await watch(root, 'input/files')
+    writeFileSync(join(root, 'input/files/unused.txt'), 'Two.\n')
+    expect(await nextBuild(builds)).toEqual([])
+    expect(read(root, 'files/unused.txt')).toBe('Two.\n')
+  }, 20000)
+
+  it('renders the pages and copies nothing when the server reads copied files in place', async () => {
+    const root = site(files)
+    const builds = await watch(root, 'input/files', 'serve', 'passthrough')
+    writeFileSync(join(root, 'input/files/code.txt'), 'Two.\n')
+    expect(await nextBuild(builds)).toEqual(['/', '/part/'])
+    expect(read(root, 'index.html')).toBe('<p>Two.</p>')
+    expect(existsSync(join(root, '_site/files'))).toBe(false)
+  }, 20000)
+
+  it('renders the pages in an incremental build for one named file', async () => {
+    const root = site(files)
+    process.chdir(root)
+    const eleventy = await start('.', {}, {}, 'build', (config) => config.addPassthroughCopy('input/files'))
+    await eleventy.init()
+    await eleventy.write()
+    writeFileSync(join(root, 'input/files/code.txt'), 'Two.\n')
+    eleventy.eleventyConfig.userConfig.events.emit('eleventy.resourceModified', './input/files/code.txt')
+    eleventy.setIncrementalFile('./input/files/code.txt')
+    await eleventy.write()
+    expect(read(root, 'index.html')).toBe('<p>Two.</p>')
+    expect(read(root, 'files/code.txt')).toBe('Two.\n')
   })
 })
 
